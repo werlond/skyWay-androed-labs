@@ -15,21 +15,19 @@
     <string name="class_business">Бизнес</string>
 
     <string name="label_direct_only">Только прямые рейсы</string>
-    <string name="btn_find">Найти билеты</string>
     <string name="btn_ok">ОК</string>
 
     <string name="notice_not_implemented">Функционал в разработке</string>
     <string name="common_back">Назад</string>
 
     <string name="tab_search">Поиск</string>
-    <string name="tab_favorites">Избранное</string>
+    <string name="tab_my_tickets">Мои билеты</string>
     <string name="tab_account">Аккаунт</string>
 
-    <string name="account_placeholder">Здесь отображаются купленные билеты (заглушка)</string>
     <string name="btn_settings">Настройки</string>
     <string name="account_settings_title">Настройки аккаунта</string>
 
-    <string name="favorites_placeholder">Здесь будут избранные билеты (заглушка)</string>
+    <string name="my_tickets_empty">Пока нет купленных билетов</string>
 
     <string name="ticket_not_found">Билет не найден</string>
     <string name="ticket_number">Билет #%1$d</string>
@@ -38,5 +36,14 @@
     <string name="ticket_price">Цена: %1$d ₽</string>
 
     <string name="search_no_results">Ничего не найдено</string>
-    <string name="search_error_empty">Введите город отправления или прибытия</string>
+    <string name="clear_date">Сбросить дату</string>
+    <string name="return_before_departure">Дата возвращения раньше даты вылета</string>
+    <string name="round_trip">Туда и обратно</string>
+    <string name="flight_direct">Прямой рейс</string>
+    <string name="flight_connecting">С пересадкой</string>
+    <string name="trip_price">Итого: %1$d ₽</string>
+    <string name="leg_outbound">Туда</string>
+    <string name="leg_inbound">Обратно</string>
+    <string name="round_trip_total">За оба рейса</string>
+    <string name="fare_amount">%1$,d ₽</string>
 </resources>

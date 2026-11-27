@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun FavoritesScreen() {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(stringResource(R.string.tab_favorites), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.favorites_placeholder))
+        Text(stringResource(R.string.tab_my_tickets), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.my_tickets_empty))
     }
 }

@@ -14,16 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 @Composable
-fun TicketsScreen(onTicketClick: (Ticket) -> Unit) {
+fun TicketsScreen(
+    iTicketRepository: ITicketRepository = TicketsRepository,
+    onTicketClick: (Ticket) -> Unit
+) {
     var query by rememberSaveable { mutableStateOf("") }
 
-    val filtered = remember(query) {
-        if (query.isBlank()) sampleTickets
-        else sampleTickets.filter {
-            it.from.contains(query, ignoreCase = true) ||
-                    it.to.contains(query, ignoreCase = true) ||
-                    it.airline.contains(query, ignoreCase = true)
-        }
+    val filtered = remember(iTicketRepository, query) {
+        iTicketRepository.searchByText(query)
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {

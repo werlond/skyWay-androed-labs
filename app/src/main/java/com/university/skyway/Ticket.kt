@@ -1,32 +1,35 @@
 package com.university.skyway
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+enum class CabinClass { ECONOMY, COMFORT, BUSINESS }
+
+data class TicketSearch(
+    val from: String,
+    val to: String,
+    val departureDate: LocalDate?,
+    val cabinClass: CabinClass,
+    val directOnly: Boolean,
+    val roundTrip: Boolean,
+    val returnDate: LocalDate?
+)
+
+data class TicketOption(val outbound: Ticket, val inbound: Ticket? = null) {
+    val totalPrice: Int get() = outbound.price + (inbound?.price ?: 0)
+}
+
+private val ticketDateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
 data class Ticket(
     val id: Int,
     val from: String,
     val to: String,
     val date: String,
     val price: Int,
-    val airline: String
-)
-
-val sampleTickets = listOf(
-    Ticket(1, "Москва", "Санкт-Петербург", "12.12.2026", 4500, "Аэрофлот"),
-    Ticket(2, "Москва", "Казань", "15.12.2026", 3800, "S7"),
-    Ticket(3, "Санкт-Петербург", "Сочи", "18.12.2026", 6200, "Победа"),
-    Ticket(4, "Екатеринбург", "Москва", "20.12.2026", 5100, "Уральские авиалинии"),
-    Ticket(5, "Новосибирск", "Москва", "22.12.2026", 7300, "S7"),
-    Ticket(6, "Казань", "Сочи", "25.12.2026", 4900, "Аэрофлот"),
-    Ticket(7, "Москва", "Калининград", "28.12.2026", 5600, "Россия"),
-    Ticket(8, "Москва", "Сочи", "30.12.2026", 5400, "Победа"),
-    Ticket(9, "Москва", "Сочи", "01.12.2026", 6100, "Аэрофлот"),
-    Ticket(10, "Москва", "Казань", "03.12.2026", 3500, "Победа"),
-    Ticket(11, "Санкт-Петербург", "Москва", "05.12.2026", 4200, "S7"),
-    Ticket(12, "Москва", "Екатеринбург", "07.12.2026", 5800, "Уральские авиалинии"),
-    Ticket(13, "Пенза", "Москва", "15.12.2026", 5200, "Аэрофлот"),
-    Ticket(14, "Москва", "Пенза", "18.12.2026", 4800, "S7"),
-    Ticket(15, "Пенза", "Санкт-Петербург", "20.12.2026", 6100, "Россия"),
-    Ticket(16, "Санкт-Петербург", "Пенза", "25.12.2026", 5900, "Аэрофлот"),
-    Ticket(17, "Пенза", "Сочи", "28.12.2026", 5600, "Азимут"),
-    Ticket(18, "Сочи", "Пенза", "02.12.2026", 5300, "Азимут")
-
-)
+    val airline: String,
+    val cabinClass: CabinClass,
+    val isDirect: Boolean
+) {
+    val departureDate: LocalDate = LocalDate.parse(date, ticketDateFormat)
+}

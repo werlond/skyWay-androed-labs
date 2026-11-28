@@ -29,20 +29,20 @@ object TicketsRepository : ITicketRepository {
     )
 
     override fun searchByRoute(search: TicketSearch): List<TicketOption> {
-        val origin = search.from.trim()
-        val destination = search.to.trim()
+        val searchFrom = search.from.trim()
+        val searchTo = search.to.trim()
         val available = tickets.filter { ticket ->
             ticket.cabinClass == search.cabinClass && (!search.directOnly || ticket.isDirect)
         }
-        val outboundFlights = available.filter { ticket ->
-            ticket.from.contains(origin, ignoreCase = true) &&
-                ticket.to.contains(destination, ignoreCase = true) &&
+        val fromToSearches = available.filter { ticket ->
+            ticket.from.contains(searchFrom, ignoreCase = true) &&
+                ticket.to.contains(searchTo, ignoreCase = true) &&
                 (search.departureDate == null || ticket.departureDate == search.departureDate)
         }
-        if (!search.roundTrip) return outboundFlights.map { TicketOption(it) }
+        if (!search.roundTrip) return fromToSearches.map { TicketOption(it) }
 
         val options = mutableListOf<TicketOption>()
-        for (outbound in outboundFlights) {
+        for (outbound in fromToSearches) {
             for (inbound in available) {
                 if (inbound.from == outbound.to && inbound.to == outbound.from &&
                     inbound.departureDate >= outbound.departureDate &&

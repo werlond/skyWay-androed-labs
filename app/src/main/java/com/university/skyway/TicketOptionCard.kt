@@ -46,17 +46,17 @@ private fun TicketRoute(option: TicketOption, modifier: Modifier = Modifier) {
     Column(modifier) {
         val inbound = option.inbound
         if (inbound == null) {
-            TicketLeg(option.outbound)
+            TicketLPart(option.outbound)
         } else {
-            TicketLeg(option.outbound, stringResource(R.string.leg_outbound))
+            TicketLPart(option.outbound, stringResource(R.string.leg_outbound))
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
-            TicketLeg(inbound, stringResource(R.string.leg_inbound))
+            TicketLPart(inbound, stringResource(R.string.leg_inbound))
         }
     }
 }
 
 @Composable
-private fun TicketLeg(ticket: Ticket, legLabel: String? = null) {
+private fun TicketLPart(ticket: Ticket, legLabel: String? = null) {
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = remember(locale) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
@@ -91,20 +91,19 @@ private fun TicketLeg(ticket: Ticket, legLabel: String? = null) {
 
 @Composable
 private fun TicketPrice(option: TicketOption) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column {
+        Text(
+            text = stringResource(R.string.fare_amount, option.totalPrice),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        if (option.inbound != null) {
             Text(
-                text = stringResource(R.string.fare_amount, option.totalPrice),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                text = stringResource(R.string.round_trip_total),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (option.inbound != null) {
-                Text(stringResource(R.string.round_trip_total), style = MaterialTheme.typography.labelSmall)
-            }
         }
     }
 }

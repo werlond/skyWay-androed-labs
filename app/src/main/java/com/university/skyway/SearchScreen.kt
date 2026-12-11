@@ -2,6 +2,7 @@ package com.university.skyway
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +56,7 @@ fun SearchScreen(
     state: SearchUiState,
     onAction: (SearchAction) -> Unit,
     modifier: Modifier = Modifier,
+    purchasedTickets: Set<TicketSelection> = emptySet(),
     onTicketClick: (TicketOption) -> Unit = {}
 ) {
     val form = state.form
@@ -75,24 +78,68 @@ fun SearchScreen(
         }
 
         val result = state.result
-        if (result == SearchResult.InvalidDates) {
-            item { Text(stringResource(R.string.return_before_departure), color = MaterialTheme.colorScheme.error) }
-        }
-        if (result is SearchResult.Completed) {
-            if (result.options.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.search_no_results),
-                        modifier = Modifier.padding(top = 16.dp)
-                    )
+        if (result != SearchResult.Loading && result != SearchResult.LoadFailed) {
+            item {
+                Column {
+                    if (state.refreshFailed) {
+                        RequestErrorMessage(R.string.tickets_refresh_failed)
+                    }
+                    TextButton(
+                        onClick = { onAction(SearchAction.RefreshCatalog) },
+                        enabled = !state.isRefreshing
+                    ) {
+                        Text(
+                            stringResource(
+                                if (state.isRefreshing) R.string.tickets_loading else R.string.tickets_refresh
+                            )
+                        )
+                    }
                 }
-            } else {
-                items(result.options, key = { "${it.outbound.id}-${it.inbound?.id}" }) { option ->
-                    TicketOptionCard(
-                        option = option,
-                        onClick = { onTicketClick(option) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+            }
+        }
+        when (result) {
+            SearchResult.Idle -> Unit
+            SearchResult.Loading -> item {
+                Row(
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp))
+                    Text(stringResource(R.string.tickets_loading))
+                }
+            }
+            SearchResult.LoadFailed -> item {
+                Column {
+                    Text(
+                        text = stringResource(R.string.tickets_load_failed),
+                        color = MaterialTheme.colorScheme.error
                     )
+                    TextButton(onClick = { onAction(SearchAction.RefreshCatalog) }) {
+                        Text(stringResource(R.string.tickets_retry))
+                    }
+                }
+            }
+            SearchResult.InvalidDates -> item {
+                Text(stringResource(R.string.return_before_departure), color = MaterialTheme.colorScheme.error)
+            }
+            is SearchResult.Completed -> {
+                if (result.options.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.search_no_results),
+                            modifier = Modifier.padding(top = 16.dp)
+                        )
+                    }
+                } else {
+                    items(result.options, key = { "${it.outbound.id}-${it.inbound?.id}" }) { option ->
+                        TicketOptionCard(
+                            option = option,
+                            onClick = { onTicketClick(option) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            isPurchased = option.selection in purchasedTickets
+                        )
+                    }
                 }
             }
         }

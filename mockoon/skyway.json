@@ -1,0 +1,713 @@
+{
+  "uuid": "f14fcdff-eb7f-4391-adec-5bba3a1e318e",
+  "lastMigration": 33,
+  "name": "Skyway",
+  "endpointPrefix": "",
+  "latency": 0,
+  "port": 3002,
+  "hostname": "",
+  "folders": [],
+  "routes": [
+    {
+      "uuid": "1b3242cd-f8b2-40ee-b05a-5967b65d0ab6",
+      "type": "http",
+      "documentation": "",
+      "method": "get",
+      "endpoint": "tickets",
+      "responses": [
+        {
+          "uuid": "06615382-f812-47ec-b37c-18333da92a1f",
+          "body": "{{{stringify (dataRaw 'ticket-catalog')}}}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "8ba7c540-1193-4687-a2d5-8801ad246f19",
+      "type": "http",
+      "documentation": "Sign in by email and create a mock session.",
+      "method": "post",
+      "endpoint": "auth/login",
+      "responses": [
+        {
+          "uuid": "7eb1aea1-f4c1-412f-a474-191510262c26",
+          "body": "{{#with (dataRaw 'accounts' (base64url (lowercase (bodyRaw 'email'))))}}\n{{setVar 'token' (uuid)}}\n{{setData 'set' 'sessions' (base64url (concat 'Bearer ' @token)) this.email}}\n{{{stringify (object name=this.name email=this.email token=@token)}}}\n{{/with}}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Signed in",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "login-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#with (dataRaw 'accounts' (base64url (lowercase (bodyRaw 'email'))))}}{{#if (eq this.password (bodyRaw 'password'))}}match{{/if}}{{/with}}",
+              "value": "match",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "a94ae419-f31e-4d61-8131-b0ef61222f08",
+          "body": "{\n  \"error\": \"invalid_credentials\"\n}",
+          "latency": 0,
+          "statusCode": 401,
+          "label": "Invalid credentials",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "0a326bcf-0ccd-470f-b5e1-56425b552972",
+      "type": "http",
+      "documentation": "Create an account in the running Mockoon environment.",
+      "method": "post",
+      "endpoint": "auth/register",
+      "responses": [
+        {
+          "uuid": "59a700e5-9a60-44c6-b963-d3f403bbef5d",
+          "body": "{\n  \"error\": \"email_already_registered\"\n}",
+          "latency": 0,
+          "statusCode": 409,
+          "label": "Email already registered",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "registration-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'accounts' (base64url (lowercase (bodyRaw 'email'))))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "4863dd88-d642-43cf-934f-a87a149e74e9",
+          "body": "{{setVar 'email' (lowercase (bodyRaw 'email'))}}\n{{setData 'set' 'accounts' (base64url @email) (object name=(bodyRaw 'name') email=@email password=(bodyRaw 'password'))}}\n{{{stringify (object email=@email)}}}",
+          "latency": 0,
+          "statusCode": 201,
+          "label": "Account created",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "registration-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "d5228e39-1adf-4967-af99-e74d6f5d4ffc",
+          "body": "{\n  \"error\": \"invalid_registration\"\n}",
+          "latency": 0,
+          "statusCode": 400,
+          "label": "Invalid registration",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "6c0e8b79-113b-4b4f-94bb-2b1099233a8d",
+      "type": "http",
+      "documentation": "End the mock session for the bearer token.",
+      "method": "post",
+      "endpoint": "auth/logout",
+      "responses": [
+        {
+          "uuid": "08886cd9-d56b-4ec8-897a-2195409760b9",
+          "body": "{{setData 'del' 'sessions' (base64url (header 'Authorization'))}}",
+          "latency": 0,
+          "statusCode": 204,
+          "label": "Signed out",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "aaa1c3d2-0e78-4ee2-b223-1dafa3df0b89",
+          "body": "{\n  \"error\": \"invalid_session\"\n}",
+          "latency": 0,
+          "statusCode": 401,
+          "label": "Missing or expired session",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "ebbc8a23-c398-45f0-bffd-60ef370ff374",
+      "type": "http",
+      "documentation": "Confirm demo payment and save the purchased flights for the signed-in account.",
+      "method": "post",
+      "endpoint": "purchases",
+      "responses": [
+        {
+          "uuid": "d7f4e2eb-d597-463a-9a67-0d29ae68e586",
+          "body": "{{{stringify (dataRaw 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')))}}}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Payment already confirmed",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "purchase-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#with (dataRaw 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')))}}{{#if (eq (add outbound.price inbound.price) (bodyRaw 'expectedTotal'))}}{{#if (eq outbound.id (bodyRaw 'ticketId'))}}{{#if (bodyRaw 'returnTicketId')}}{{#if (eq inbound.id (bodyRaw 'returnTicketId'))}}same{{/if}}{{else}}{{#unless inbound}}same{{/unless}}{{/if}}{{/if}}{{/if}}{{/with}}",
+              "value": "same",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "e6f7c0cd-6ad1-4765-9c38-f6fb53439d8c",
+          "body": "{\n  \"error\": \"invalid_purchase\"\n}",
+          "latency": 0,
+          "statusCode": 400,
+          "label": "Purchase ID used for a different request",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "purchase-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "cf9c1bc4-c9b4-45e9-a3d7-67ebc1ad6aed",
+          "body": "{\n  \"error\": \"ticket_unavailable\"\n}",
+          "latency": 0,
+          "statusCode": 404,
+          "label": "Flight unavailable",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "purchase-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{setVar 'outbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'ticketId')))}}{{setVar 'inbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'returnTicketId')))}}{{#unless @outbound}}missing{{else}}{{#if (bodyRaw 'returnTicketId')}}{{#unless @inbound}}missing{{/unless}}{{/if}}{{/unless}}",
+              "value": "missing",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "71c76fd6-58ae-4e10-b0a3-bbb9031244f8",
+          "body": "{{setVar 'outbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'ticketId')))}}{{setVar 'inbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'returnTicketId')))}}\n{{setVar 'purchase' (object id=(bodyRaw 'id') outbound=@outbound inbound=@inbound)}}\n{{setData 'set' 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')) @purchase}}\n{{{stringify @purchase}}}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Demo payment confirmed",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "purchase-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{setVar 'outbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'ticketId')))}}{{setVar 'inbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'returnTicketId')))}}{{#if (eq (add @outbound.price @inbound.price) (bodyRaw 'expectedTotal'))}}{{#if (bodyRaw 'returnTicketId')}}{{#if (eq @outbound.from @inbound.to)}}{{#if (eq @outbound.to @inbound.from)}}{{#if (eq @outbound.cabinClass @inbound.cabinClass)}}{{#unless (eq @outbound.id @inbound.id)}}{{#if (gte (concat (substr @inbound.date 6 4) (substr @inbound.date 3 2) (substr @inbound.date 0 2)) (concat (substr @outbound.date 6 4) (substr @outbound.date 3 2) (substr @outbound.date 0 2)))}}valid{{/if}}{{/unless}}{{/if}}{{/if}}{{/if}}{{else}}valid{{/if}}{{/if}}",
+              "value": "valid",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "1036ef36-4430-41e7-881a-46e005b69ef3",
+          "body": "{\n  \"error\": \"invalid_purchase\"\n}",
+          "latency": 0,
+          "statusCode": 400,
+          "label": "Invalid purchase request",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "dac04d81-94fc-49ab-b605-a29e2a37ece5",
+          "body": "{\n  \"error\": \"invalid_session\"\n}",
+          "latency": 0,
+          "statusCode": 401,
+          "label": "Sign-in required",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "3b0fa71d-54dd-4138-9b11-4c892b8c3000",
+      "type": "http",
+      "documentation": "List only the purchases of the account that owns the bearer token.",
+      "method": "get",
+      "endpoint": "purchases",
+      "responses": [
+        {
+          "uuid": "de9467d6-aee3-4db9-b0f1-f80845282e6c",
+          "body": "{{#with (dataRaw 'purchases' (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))))}}{{{stringify (reverse (jmesPath this 'values(@)'))}}}{{else}}[]{{/with}}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Purchased tickets",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "fdba8882-d262-4967-a2b8-cec00335eb8a",
+          "body": "{\n  \"error\": \"invalid_session\"\n}",
+          "latency": 0,
+          "statusCode": 401,
+          "label": "Sign-in required",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    }
+  ],
+  "rootChildren": [
+    {
+      "type": "route",
+      "uuid": "1b3242cd-f8b2-40ee-b05a-5967b65d0ab6"
+    },
+    {
+      "type": "route",
+      "uuid": "8ba7c540-1193-4687-a2d5-8801ad246f19"
+    },
+    {
+      "type": "route",
+      "uuid": "0a326bcf-0ccd-470f-b5e1-56425b552972"
+    },
+    {
+      "type": "route",
+      "uuid": "6c0e8b79-113b-4b4f-94bb-2b1099233a8d"
+    },
+    {
+      "type": "route",
+      "uuid": "ebbc8a23-c398-45f0-bffd-60ef370ff374"
+    },
+    {
+      "type": "route",
+      "uuid": "3b0fa71d-54dd-4138-9b11-4c892b8c3000"
+    }
+  ],
+  "proxyMode": false,
+  "proxyHost": "",
+  "proxyRemovePrefix": false,
+  "tlsOptions": {
+    "enabled": false,
+    "type": "CERT",
+    "pfxPath": "",
+    "certPath": "",
+    "keyPath": "",
+    "caPath": "",
+    "passphrase": ""
+  },
+  "cors": true,
+  "headers": [
+    {
+      "key": "Content-Type",
+      "value": "application/json"
+    },
+    {
+      "key": "Access-Control-Allow-Origin",
+      "value": "*"
+    },
+    {
+      "key": "Access-Control-Allow-Methods",
+      "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
+    },
+    {
+      "key": "Access-Control-Allow-Headers",
+      "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
+    }
+  ],
+  "proxyReqHeaders": [
+    {
+      "key": "",
+      "value": ""
+    }
+  ],
+  "proxyResHeaders": [
+    {
+      "key": "",
+      "value": ""
+    }
+  ],
+  "data": [
+    {
+      "uuid": "5b847a81-91ba-4ec1-b682-aeee764d0487",
+      "id": "login-request",
+      "name": "Login request schema",
+      "documentation": "Email and password for sign-in.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"email\": {\n      \"type\": \"string\",\n      \"format\": \"email\",\n      \"maxLength\": 254\n    },\n    \"password\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 128\n    }\n  },\n  \"required\": [\n    \"email\",\n    \"password\"\n  ]\n}"
+    },
+    {
+      "uuid": "a082c251-297b-4c81-9814-3412599827ac",
+      "id": "registration-request",
+      "name": "Registration request schema",
+      "documentation": "Name, email and password for a new mock account.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"name\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 80,\n      \"pattern\": \"\\\\S\"\n    },\n    \"email\": {\n      \"type\": \"string\",\n      \"format\": \"email\",\n      \"maxLength\": 254\n    },\n    \"password\": {\n      \"type\": \"string\",\n      \"minLength\": 8,\n      \"maxLength\": 128\n    }\n  },\n  \"required\": [\n    \"name\",\n    \"email\",\n    \"password\"\n  ]\n}"
+    },
+    {
+      "uuid": "c00d35e1-7052-4513-8f4d-f324e29aa05b",
+      "id": "accounts",
+      "name": "Accounts",
+      "documentation": "Demo accounts and registrations for this Mockoon run.",
+      "value": "{\n  \"ZGVtb0Bza3l3YXkudGVzdA\": {\n    \"name\": \"SkyWay Demo\",\n    \"email\": \"demo@skyway.test\",\n    \"password\": \"skyway123\"\n  }\n}"
+    },
+    {
+      "uuid": "55d4fce4-fb4a-49db-a651-3e40bf72817c",
+      "id": "sessions",
+      "name": "Sessions",
+      "documentation": "Issued bearer tokens linked to account email addresses.",
+      "value": "{}"
+    },
+    {
+      "uuid": "f4d7f15c-416b-4947-8ad2-84c151150126",
+      "id": "ticket-catalog",
+      "name": "Ticket catalog",
+      "documentation": "Shared catalog for ticket search and payment.",
+      "value": "[\n  {\n    \"id\": 1,\n    \"from\": \"Москва\",\n    \"to\": \"Санкт-Петербург\",\n    \"date\": \"12.12.2026\",\n    \"price\": 4500,\n    \"airline\": \"Аэрофлот\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Saint Petersburg\"\n  },\n  {\n    \"id\": 2,\n    \"from\": \"Москва\",\n    \"to\": \"Казань\",\n    \"date\": \"15.12.2026\",\n    \"price\": 3800,\n    \"airline\": \"S7\",\n    \"cabinClass\": \"COMFORT\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Kazan\"\n  },\n  {\n    \"id\": 3,\n    \"from\": \"Санкт-Петербург\",\n    \"to\": \"Сочи\",\n    \"date\": \"18.12.2026\",\n    \"price\": 6200,\n    \"airline\": \"Победа\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Saint Petersburg\",\n    \"toEnglish\": \"Sochi\"\n  },\n  {\n    \"id\": 4,\n    \"from\": \"Екатеринбург\",\n    \"to\": \"Москва\",\n    \"date\": \"20.12.2026\",\n    \"price\": 5100,\n    \"airline\": \"Уральские авиалинии\",\n    \"cabinClass\": \"BUSINESS\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Yekaterinburg\",\n    \"toEnglish\": \"Moscow\"\n  },\n  {\n    \"id\": 5,\n    \"from\": \"Новосибирск\",\n    \"to\": \"Москва\",\n    \"date\": \"22.12.2026\",\n    \"price\": 7300,\n    \"airline\": \"S7\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Novosibirsk\",\n    \"toEnglish\": \"Moscow\"\n  },\n  {\n    \"id\": 6,\n    \"from\": \"Казань\",\n    \"to\": \"Сочи\",\n    \"date\": \"25.12.2026\",\n    \"price\": 4900,\n    \"airline\": \"Аэрофлот\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Kazan\",\n    \"toEnglish\": \"Sochi\"\n  },\n  {\n    \"id\": 7,\n    \"from\": \"Москва\",\n    \"to\": \"Калининград\",\n    \"date\": \"28.12.2026\",\n    \"price\": 5600,\n    \"airline\": \"Россия\",\n    \"cabinClass\": \"COMFORT\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Kaliningrad\"\n  },\n  {\n    \"id\": 8,\n    \"from\": \"Москва\",\n    \"to\": \"Сочи\",\n    \"date\": \"30.12.2026\",\n    \"price\": 5400,\n    \"airline\": \"Победа\",\n    \"cabinClass\": \"BUSINESS\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Sochi\"\n  },\n  {\n    \"id\": 9,\n    \"from\": \"Москва\",\n    \"to\": \"Сочи\",\n    \"date\": \"01.12.2026\",\n    \"price\": 6100,\n    \"airline\": \"Аэрофлот\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Sochi\"\n  },\n  {\n    \"id\": 10,\n    \"from\": \"Москва\",\n    \"to\": \"Казань\",\n    \"date\": \"03.12.2026\",\n    \"price\": 3500,\n    \"airline\": \"Победа\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Kazan\"\n  },\n  {\n    \"id\": 11,\n    \"from\": \"Санкт-Петербург\",\n    \"to\": \"Москва\",\n    \"date\": \"05.12.2026\",\n    \"price\": 4200,\n    \"airline\": \"S7\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Saint Petersburg\",\n    \"toEnglish\": \"Moscow\"\n  },\n  {\n    \"id\": 12,\n    \"from\": \"Москва\",\n    \"to\": \"Екатеринбург\",\n    \"date\": \"07.12.2026\",\n    \"price\": 5800,\n    \"airline\": \"Уральские авиалинии\",\n    \"cabinClass\": \"BUSINESS\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Yekaterinburg\"\n  },\n  {\n    \"id\": 13,\n    \"from\": \"Пенза\",\n    \"to\": \"Москва\",\n    \"date\": \"15.12.2026\",\n    \"price\": 5200,\n    \"airline\": \"Аэрофлот\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Penza\",\n    \"toEnglish\": \"Moscow\"\n  },\n  {\n    \"id\": 14,\n    \"from\": \"Москва\",\n    \"to\": \"Пенза\",\n    \"date\": \"18.12.2026\",\n    \"price\": 4800,\n    \"airline\": \"S7\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Moscow\",\n    \"toEnglish\": \"Penza\"\n  },\n  {\n    \"id\": 15,\n    \"from\": \"Пенза\",\n    \"to\": \"Санкт-Петербург\",\n    \"date\": \"20.12.2026\",\n    \"price\": 6100,\n    \"airline\": \"Россия\",\n    \"cabinClass\": \"COMFORT\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Penza\",\n    \"toEnglish\": \"Saint Petersburg\"\n  },\n  {\n    \"id\": 16,\n    \"from\": \"Санкт-Петербург\",\n    \"to\": \"Пенза\",\n    \"date\": \"25.12.2026\",\n    \"price\": 5900,\n    \"airline\": \"Аэрофлот\",\n    \"cabinClass\": \"COMFORT\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Saint Petersburg\",\n    \"toEnglish\": \"Penza\"\n  },\n  {\n    \"id\": 17,\n    \"from\": \"Пенза\",\n    \"to\": \"Сочи\",\n    \"date\": \"28.12.2026\",\n    \"price\": 5600,\n    \"airline\": \"Азимут\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": false,\n    \"fromEnglish\": \"Penza\",\n    \"toEnglish\": \"Sochi\"\n  },\n  {\n    \"id\": 18,\n    \"from\": \"Сочи\",\n    \"to\": \"Пенза\",\n    \"date\": \"02.12.2026\",\n    \"price\": 5300,\n    \"airline\": \"Азимут\",\n    \"cabinClass\": \"ECONOMY\",\n    \"isDirect\": true,\n    \"fromEnglish\": \"Sochi\",\n    \"toEnglish\": \"Penza\"\n  }\n]"
+    },
+    {
+      "uuid": "201be156-cd76-4b8b-9571-ab78b8d75d27",
+      "id": "purchases",
+      "name": "Purchases",
+      "documentation": "Paid bookings grouped by account email and purchase ID.",
+      "value": "{}"
+    },
+    {
+      "uuid": "d4de63c1-6d0f-422c-9169-3556482f7108",
+      "id": "purchase-request",
+      "name": "Purchase request schema",
+      "documentation": "Purchase ID, selected flights and confirmed amount.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"id\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\"\n    },\n    \"ticketId\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    },\n    \"returnTicketId\": {\n      \"anyOf\": [\n        {\n          \"type\": \"integer\",\n          \"minimum\": 1,\n          \"maximum\": 2147483647\n        },\n        {\n          \"type\": \"null\"\n        }\n      ]\n    },\n    \"expectedTotal\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    }\n  },\n  \"required\": [\n    \"id\",\n    \"ticketId\",\n    \"expectedTotal\"\n  ],\n  \"additionalProperties\": false\n}"
+    }
+  ],
+  "callbacks": []
+}

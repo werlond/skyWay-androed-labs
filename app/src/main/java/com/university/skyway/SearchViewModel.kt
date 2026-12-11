@@ -2,12 +2,18 @@ package com.university.skyway
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.io.Serializable
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.logging.Level
+import java.util.logging.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class SearchForm(
     val from: String = "",
@@ -23,16 +29,21 @@ data class SearchForm(
 
 sealed interface SearchResult {
     data object Idle : SearchResult
+    data object Loading : SearchResult
+    data object LoadFailed : SearchResult
     data object InvalidDates : SearchResult
     data class Completed(val options: List<TicketOption>) : SearchResult
 }
 
 data class SearchUiState(
     val form: SearchForm = SearchForm(),
-    val result: SearchResult = SearchResult.Idle
+    val result: SearchResult = SearchResult.Idle,
+    val isRefreshing: Boolean = false,
+    val refreshFailed: Boolean = false
 )
 
 sealed interface SearchAction {
+    data object RefreshCatalog : SearchAction
     data class ChangeFrom(val value: String) : SearchAction
     data class ChangeTo(val value: String) : SearchAction
     data object SwapCities : SearchAction
@@ -48,13 +59,26 @@ class SearchViewModel(
     private val savedState: SavedStateHandle
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(
-        buildUiState(savedState["form"] ?: SearchForm())
+        SearchUiState(
+            form = savedState["form"] ?: SearchForm(),
+            result = SearchResult.Loading
+        )
     )
     val uiState: StateFlow<SearchUiState> = mutableUiState.asStateFlow()
+    private var catalogLoad: Job? = null
+
+    fun loadCatalogIfNeeded() {
+        if (uiState.value.result == SearchResult.Loading) loadCatalog()
+    }
 
     fun onAction(action: SearchAction) {
-        val form = uiState.value.form
+        val state = uiState.value
+        val form = state.form
         val updatedForm = when (action) {
+            SearchAction.RefreshCatalog -> {
+                loadCatalog(forceRefresh = true)
+                return
+            }
             is SearchAction.ChangeFrom -> form.copy(from = action.value)
             is SearchAction.ChangeTo -> form.copy(to = action.value)
             SearchAction.SwapCities -> form.copy(from = form.to, to = form.from)
@@ -65,7 +89,41 @@ class SearchViewModel(
             is SearchAction.SetDirectOnly -> form.copy(directOnly = action.enabled)
         }
         savedState["form"] = updatedForm
-        mutableUiState.value = buildUiState(updatedForm)
+        mutableUiState.value = when (state.result) {
+            SearchResult.Loading, SearchResult.LoadFailed -> state.copy(form = updatedForm)
+            else -> buildUiState(updatedForm).copy(
+                isRefreshing = state.isRefreshing,
+                refreshFailed = state.refreshFailed
+            )
+        }
+    }
+
+    private fun loadCatalog(forceRefresh: Boolean = false) {
+        if (catalogLoad?.isActive == true) return
+        val state = uiState.value
+        val hasCatalog = repository.catalog.value != null
+        mutableUiState.value = if (hasCatalog) {
+            buildUiState(state.form).copy(isRefreshing = true)
+        } else {
+            state.copy(result = SearchResult.Loading)
+        }
+        catalogLoad = viewModelScope.launch {
+            try {
+                repository.loadCatalog(forceRefresh)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.getLogger(SearchViewModel::class.java.name).log(Level.WARNING, "Could not load ticket catalog", e)
+                val latest = uiState.value
+                mutableUiState.value = if (hasCatalog) {
+                    latest.copy(isRefreshing = false, refreshFailed = true)
+                } else {
+                    latest.copy(result = SearchResult.LoadFailed)
+                }
+                return@launch
+            }
+            mutableUiState.value = buildUiState(uiState.value.form)
+        }
     }
 
     private fun buildUiState(form: SearchForm): SearchUiState {

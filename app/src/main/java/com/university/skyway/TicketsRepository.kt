@@ -1,42 +1,48 @@
 package com.university.skyway
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 interface ITicketRepository {
+    val catalog: StateFlow<List<Ticket>?>
+    suspend fun loadCatalog(forceRefresh: Boolean = false)
     fun searchByRoute(search: TicketSearch): List<TicketOption>
-    fun findById(id: Int): Ticket?
     fun searchByText(query: String): List<Ticket>
 }
 
 object TicketsRepository : ITicketRepository {
-    private val tickets = listOf(
-        Ticket(1, "Москва", "Санкт-Петербург", "12.12.2026", 4500, "Аэрофлот", CabinClass.ECONOMY, isDirect = true),
-        Ticket(2, "Москва", "Казань", "15.12.2026", 3800, "S7", CabinClass.COMFORT, isDirect = true),
-        Ticket(3, "Санкт-Петербург", "Сочи", "18.12.2026", 6200, "Победа", CabinClass.ECONOMY, isDirect = false),
-        Ticket(4, "Екатеринбург", "Москва", "20.12.2026", 5100, "Уральские авиалинии", CabinClass.BUSINESS, isDirect = false),
-        Ticket(5, "Новосибирск", "Москва", "22.12.2026", 7300, "S7", CabinClass.ECONOMY, isDirect = true),
-        Ticket(6, "Казань", "Сочи", "25.12.2026", 4900, "Аэрофлот", CabinClass.ECONOMY, isDirect = false),
-        Ticket(7, "Москва", "Калининград", "28.12.2026", 5600, "Россия", CabinClass.COMFORT, isDirect = false),
-        Ticket(8, "Москва", "Сочи", "30.12.2026", 5400, "Победа", CabinClass.BUSINESS, isDirect = true),
-        Ticket(9, "Москва", "Сочи", "01.12.2026", 6100, "Аэрофлот", CabinClass.ECONOMY, isDirect = true),
-        Ticket(10, "Москва", "Казань", "03.12.2026", 3500, "Победа", CabinClass.ECONOMY, isDirect = false),
-        Ticket(11, "Санкт-Петербург", "Москва", "05.12.2026", 4200, "S7", CabinClass.ECONOMY, isDirect = true),
-        Ticket(12, "Москва", "Екатеринбург", "07.12.2026", 5800, "Уральские авиалинии", CabinClass.BUSINESS, isDirect = true),
-        Ticket(13, "Пенза", "Москва", "15.12.2026", 5200, "Аэрофлот", CabinClass.ECONOMY, isDirect = true),
-        Ticket(14, "Москва", "Пенза", "18.12.2026", 4800, "S7", CabinClass.ECONOMY, isDirect = true),
-        Ticket(15, "Пенза", "Санкт-Петербург", "20.12.2026", 6100, "Россия", CabinClass.COMFORT, isDirect = true),
-        Ticket(16, "Санкт-Петербург", "Пенза", "25.12.2026", 5900, "Аэрофлот", CabinClass.COMFORT, isDirect = false),
-        Ticket(17, "Пенза", "Сочи", "28.12.2026", 5600, "Азимут", CabinClass.ECONOMY, isDirect = false),
-        Ticket(18, "Сочи", "Пенза", "02.12.2026", 5300, "Азимут", CabinClass.ECONOMY, isDirect = true)
-    )
+    private val api by lazy {
+        TicketsApi(MockoonNetwork.client, MockoonNetwork.BASE_URL)
+    }
+    private val catalogMutex = Mutex()
+
+    private val mutableCatalog = MutableStateFlow<List<Ticket>?>(null)
+    override val catalog = mutableCatalog.asStateFlow()
+
+    override suspend fun loadCatalog(forceRefresh: Boolean) {
+        catalogMutex.withLock {
+            if (catalog.value != null && !forceRefresh) return
+
+            val loadedTickets = api.fetchTickets().map(TicketDto::toTicket)
+            require(loadedTickets.distinctBy { it.id }.size == loadedTickets.size) {
+                "Ticket catalog contains duplicate IDs"
+            }
+            mutableCatalog.value = loadedTickets
+        }
+    }
 
     override fun searchByRoute(search: TicketSearch): List<TicketOption> {
         val searchFrom = search.from.trim()
         val searchTo = search.to.trim()
-        val available = tickets.filter { ticket ->
+        val available = catalog.value.orEmpty().filter { ticket ->
             ticket.cabinClass == search.cabinClass && (!search.directOnly || ticket.isDirect)
         }
         val fromToSearches = available.filter { ticket ->
-            ticket.from.contains(searchFrom, ignoreCase = true) &&
-                ticket.to.contains(searchTo, ignoreCase = true) &&
+            matchesCity(searchFrom, ticket.from, ticket.fromEnglish) &&
+                matchesCity(searchTo, ticket.to, ticket.toEnglish) &&
                 (search.departureDate == null || ticket.departureDate == search.departureDate)
         }
         if (!search.roundTrip) return fromToSearches.map { TicketOption(it) }
@@ -55,12 +61,21 @@ object TicketsRepository : ITicketRepository {
         return options
     }
 
-    override fun findById(id: Int): Ticket? = tickets.find { it.id == id }
-
-    override fun searchByText(query: String): List<Ticket> = tickets.filter { ticket ->
+    override fun searchByText(query: String): List<Ticket> = catalog.value.orEmpty().filter { ticket ->
         query.isBlank() ||
-            ticket.from.contains(query, ignoreCase = true) ||
-            ticket.to.contains(query, ignoreCase = true) ||
+            matchesCity(query, ticket.from, ticket.fromEnglish) ||
+            matchesCity(query, ticket.to, ticket.toEnglish) ||
             ticket.airline.contains(query, ignoreCase = true)
     }
+}
+
+private fun matchesCity(query: String, russianName: String, englishName: String?): Boolean {
+    return russianName.contains(query, ignoreCase = true) ||
+        englishName?.contains(query, ignoreCase = true) == true
+}
+
+internal fun List<Ticket>.findOption(ticketId: Int, returnTicketId: Int?): TicketOption? {
+    val outbound = find { it.id == ticketId } ?: return null
+    val inbound = returnTicketId?.let { id -> find { it.id == id } ?: return null }
+    return TicketOption(outbound, inbound)
 }

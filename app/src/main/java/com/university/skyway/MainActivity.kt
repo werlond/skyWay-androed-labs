@@ -1,17 +1,28 @@
 package com.university.skyway
 
+import android.Manifest
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -23,7 +34,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,16 +45,41 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.university.skyway.ui.theme.SkyWayTheme
+import java.util.Locale
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private val ticketRepository = TicketsRepository
+    private var localNetworkAllowed by mutableStateOf(false)
+    private var localNetworkPermissionDenied by mutableStateOf(false)
+    private val requestLocalNetwork = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        localNetworkAllowed = granted
+        localNetworkPermissionDenied = !granted
+    }
+
     private val searchViewModel: SearchViewModel by viewModels {
         viewModelFactory {
             initializer { SearchViewModel(ticketRepository, createSavedStateHandle()) }
+        }
+    }
+    private val accountViewModel: AccountViewModel by viewModels {
+        viewModelFactory {
+            initializer { AccountViewModel(AuthRepository, AppLanguagePreferences(applicationContext)) }
+        }
+    }
+    private val myTicketsViewModel: MyTicketsViewModel by viewModels {
+        viewModelFactory {
+            initializer { MyTicketsViewModel(AuthRepository, PurchasesRepository) }
         }
     }
 
@@ -48,25 +87,190 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SkyWayTheme {
-                SkyWayApp(ticketRepository) { onTicketClick ->
-                    val state by searchViewModel.uiState.collectAsStateWithLifecycle()
-                    SearchScreen(
-                        state = state,
-                        onAction = searchViewModel::onAction,
-                        onTicketClick = onTicketClick
+            val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
+            val myTicketsState by myTicketsViewModel.uiState.collectAsStateWithLifecycle()
+            val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
+            val purchasedTickets = (myTicketsState as? MyTicketsUiState.Loaded)?.purchasedTickets.orEmpty()
+            LaunchedEffect(localNetworkAllowed) {
+                if (localNetworkAllowed) searchViewModel.loadCatalogIfNeeded()
+            }
+            val networkPermissionPrompt: (@Composable () -> Unit)? = if (localNetworkAllowed) {
+                null
+            } else {
+                {
+                    LocalNetworkPermissionPrompt(
+                        onRequest = ::requestLocalNetworkAccess,
+                        onOpenSettings = if (localNetworkPermissionDenied) ::openAppSettings else null
                     )
+                }
+            }
+            val darkTheme = when (accountState.theme) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            SkyWayLanguage(accountState.language) {
+                SkyWayTheme(darkTheme = darkTheme) {
+                    SkyWayApp(
+                        iTicketRepository = ticketRepository,
+                        accountState = accountState,
+                        myTicketsState = myTicketsState,
+                        catalogResult = searchState.result,
+                        networkPermissionPrompt = networkPermissionPrompt,
+                        onThemeChange = accountViewModel::changeTheme,
+                        onLanguageChange = accountViewModel::changeLanguage,
+                        onRefreshPurchases = {
+                            when {
+                                localNetworkAllowed -> myTicketsViewModel.refresh()
+                                localNetworkPermissionDenied -> openAppSettings()
+                                else -> requestLocalNetworkAccess()
+                            }
+                        },
+                        onRefreshCatalog = { searchViewModel.onAction(SearchAction.RefreshCatalog) },
+                        onSignOut = accountViewModel::signOut
+                    ) { onTicketClick ->
+                        if (networkPermissionPrompt != null &&
+                            (searchState.result == SearchResult.Loading || searchState.result == SearchResult.LoadFailed)
+                        ) {
+                            networkPermissionPrompt()
+                        } else {
+                            SearchScreen(
+                                state = searchState,
+                                onAction = { action ->
+                                    if (action == SearchAction.RefreshCatalog && !localNetworkAllowed) {
+                                        if (localNetworkPermissionDenied) openAppSettings() else requestLocalNetworkAccess()
+                                    } else {
+                                        searchViewModel.onAction(action)
+                                    }
+                                },
+                                onTicketClick = onTicketClick,
+                                purchasedTickets = purchasedTickets
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        accountViewModel.refreshLanguage()
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        localNetworkAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+            !isDebuggable ||
+            checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        accountViewModel.refreshLanguage()
+    }
+
+    private fun requestLocalNetworkAccess() {
+        requestLocalNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    private fun openAppSettings() {
+        val appUri = Uri.fromParts("package", packageName, null)
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
+    }
 }
+
+@Composable
+private fun SkyWayLanguage(language: AppLanguage, content: @Composable () -> Unit) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        content()
+        return
+    }
+
+    val context = LocalContext.current
+    val systemConfiguration = LocalConfiguration.current
+    val configuration = remember(systemConfiguration, language) {
+        Configuration(systemConfiguration).apply {
+            language.tag?.let { setLocale(Locale.forLanguageTag(it)) }
+        }
+    }
+    val localizedContext = remember(context, configuration) {
+        val localizedResources = context.createConfigurationContext(configuration).resources
+        object : ContextWrapper(context) {
+            override fun getResources() = localizedResources
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalResources provides localizedContext.resources,
+        LocalConfiguration provides configuration,
+        content = content
+    )
+}
+
+@Composable
+private fun LocalNetworkPermissionPrompt(onRequest: () -> Unit, onOpenSettings: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(stringResource(R.string.tickets_local_network_needed))
+        Button(onClick = onRequest) {
+            Text(stringResource(R.string.tickets_allow_local_network))
+        }
+        if (onOpenSettings != null) {
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.tickets_open_app_settings))
+            }
+        }
+    }
+}
+
 @Composable
 fun SkyWayApp(
     iTicketRepository: ITicketRepository,
+    accountState: AccountUiState = AccountUiState(),
+    myTicketsState: MyTicketsUiState = MyTicketsUiState.SignInRequired,
+    catalogResult: SearchResult = SearchResult.Idle,
+    networkPermissionPrompt: (@Composable () -> Unit)? = null,
+    onThemeChange: (ThemeMode) -> Unit = {},
+    onLanguageChange: (AppLanguage) -> Unit = {},
+    onRefreshPurchases: () -> Unit = {},
+    onRefreshCatalog: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     searchContent: @Composable (onTicketClick: (TicketOption) -> Unit) -> Unit
 ) {
-    val topLevelBackStack = remember { TopLevelBackStack(SearchTab) }
+    val topLevelBackStack = rememberSaveable(saver = TopLevelBackStack.Saver) { TopLevelBackStack(SearchTab) }
+    val purchasedTickets = (myTicketsState as? MyTicketsUiState.Loaded)?.purchasedTickets.orEmpty()
+
+    fun openLogin(returnTo: Route? = null) {
+        topLevelBackStack.returnAfterLogin = returnTo
+        topLevelBackStack.navigate(AccountTab)
+        if (topLevelBackStack.currentStack.last() == AccountTab) {
+            topLevelBackStack.navigate(Login)
+        }
+    }
+
+    fun goBack() {
+        val returnTo = topLevelBackStack.returnAfterLogin
+        if (returnTo != null && topLevelBackStack.currentStack.last() == Login) {
+            topLevelBackStack.returnToTabRoot(AccountTab)
+            topLevelBackStack.navigate(returnTo)
+            topLevelBackStack.returnAfterLogin = null
+        } else {
+            topLevelBackStack.goBack()
+        }
+    }
+
+    LaunchedEffect(accountState.profile) {
+        if (accountState.profile != null) {
+            topLevelBackStack.returnToTabRoot(AccountTab)
+            val returnTo = topLevelBackStack.returnAfterLogin
+            if (returnTo != null && topLevelBackStack.currentTopLevel == AccountTab) {
+                topLevelBackStack.navigate(returnTo)
+            }
+            topLevelBackStack.returnAfterLogin = null
+        }
+    }
 
     val entryProvider = entryProvider<NavKey> {
         entry<SearchTab> {
@@ -77,14 +281,53 @@ fun SkyWayApp(
             }
         }
         entry<FavouritesTab> {
+            val canRefresh = networkPermissionPrompt == null
+            LaunchedEffect(canRefresh) {
+                if (canRefresh) onRefreshPurchases()
+            }
             ScreenContainer {
-                FavoritesScreen()
+                MyTicketsScreen(
+                    state = myTicketsState,
+                    onLoginClick = { openLogin(FavouritesTab) },
+                    onRetry = onRefreshPurchases
+                )
             }
         }
         entry<AccountTab> {
             ScreenContainer {
                 AccountScreen(
-                    onSettingsClick = { topLevelBackStack.navigate(AccountSettings) }
+                    state = accountState,
+                    onLoginClick = { openLogin() },
+                    onThemeChange = onThemeChange,
+                    onLanguageChange = onLanguageChange,
+                    onSignOut = onSignOut
+                )
+            }
+        }
+        entry<Login> {
+            val loginViewModel = viewModel { LoginViewModel(AuthRepository) }
+            val state by loginViewModel.uiState.collectAsStateWithLifecycle()
+            ScreenContainer(permissionPrompt = networkPermissionPrompt) {
+                LoginScreen(
+                    state = state,
+                    onEmailChange = loginViewModel::changeEmail,
+                    onPasswordChange = loginViewModel::changePassword,
+                    onSubmit = loginViewModel::submit,
+                    onRegistrationClick = { topLevelBackStack.navigate(Registration) }
+                )
+            }
+        }
+        entry<Registration> {
+            val registrationViewModel = viewModel { RegistrationViewModel(AuthRepository) }
+            val state by registrationViewModel.uiState.collectAsStateWithLifecycle()
+            ScreenContainer(permissionPrompt = networkPermissionPrompt) {
+                RegistrationScreen(
+                    state = state,
+                    onNameChange = registrationViewModel::changeName,
+                    onEmailChange = registrationViewModel::changeEmail,
+                    onPasswordChange = registrationViewModel::changePassword,
+                    onSubmit = registrationViewModel::submit,
+                    onLoginClick = { topLevelBackStack.goBack() }
                 )
             }
         }
@@ -92,13 +335,55 @@ fun SkyWayApp(
             val detailViewModel = viewModel {
                 TicketDetailViewModel(iTicketRepository, key.ticketId, key.returnTicketId)
             }
+            val option by detailViewModel.option.collectAsStateWithLifecycle()
             ScreenContainer {
-                TicketDetailScreen(option = detailViewModel.option)
+                TicketCatalogContent(
+                    option = option,
+                    catalogResult = catalogResult,
+                    networkPermissionPrompt = networkPermissionPrompt,
+                    onRetry = onRefreshCatalog
+                ) { ticket ->
+                    TicketDetailScreen(
+                        option = ticket,
+                        isPurchased = ticket != null && ticket.selection in purchasedTickets,
+                        onBuyClick = {
+                            topLevelBackStack.navigate(
+                                Checkout(key.ticketId, key.returnTicketId, UUID.randomUUID().toString())
+                            )
+                        }
+                    )
+                }
             }
         }
-        entry<AccountSettings> {
-            ScreenContainer {
-                AccountSettingsScreen()
+        entry<Checkout> { key ->
+            val checkoutViewModel = viewModel(key = accountState.profile?.email.orEmpty()) {
+                CheckoutViewModel(
+                    ticketsRepository = iTicketRepository,
+                    ticketId = key.ticketId,
+                    returnTicketId = key.returnTicketId,
+                    purchaseId = key.purchaseId,
+                    repository = PurchasesRepository,
+                    authRepository = AuthRepository
+                )
+            }
+            val state by checkoutViewModel.uiState.collectAsStateWithLifecycle()
+            val option by checkoutViewModel.option.collectAsStateWithLifecycle()
+            val paid = (state as? CheckoutState.Paid)?.purchase
+            val permissionPrompt = networkPermissionPrompt.takeIf { paid == null }
+            ScreenContainer(permissionPrompt = permissionPrompt) {
+                TicketCatalogContent(paid?.option ?: option, catalogResult, permissionPrompt, onRefreshCatalog) { ticket ->
+                    CheckoutScreen(
+                        option = ticket,
+                        state = state,
+                        isSignedIn = accountState.profile != null,
+                        onPay = checkoutViewModel::pay,
+                        onLoginClick = { openLogin(SearchTab) },
+                        onMyTicketsClick = {
+                            topLevelBackStack.goBack()
+                            topLevelBackStack.navigate(FavouritesTab)
+                        }
+                    )
+                }
             }
         }
     }
@@ -107,7 +392,7 @@ fun SkyWayApp(
         topBar = {
             SkyWayTopBar(
                 showBackButton = topLevelBackStack.currentStack.size > 1,
-                onBack = { topLevelBackStack.goBack() }
+                onBack = ::goBack
             )
         },
         bottomBar = {
@@ -133,7 +418,7 @@ fun SkyWayApp(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator()
             ),
-            onBack = { topLevelBackStack.goBack() },
+            onBack = ::goBack,
             modifier = Modifier.padding(padding),
             transitionSpec = {
                 slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 }
@@ -143,6 +428,35 @@ fun SkyWayApp(
             },
             entryProvider = entryProvider
         )
+    }
+}
+
+@Composable
+private fun TicketCatalogContent(
+    option: TicketOption?,
+    catalogResult: SearchResult,
+    networkPermissionPrompt: (@Composable () -> Unit)?,
+    onRetry: () -> Unit,
+    content: @Composable (TicketOption?) -> Unit
+) {
+    when {
+        option != null -> content(option)
+        networkPermissionPrompt != null -> networkPermissionPrompt()
+        catalogResult == SearchResult.Loading -> Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CircularProgressIndicator()
+            Text(stringResource(R.string.tickets_loading))
+        }
+        catalogResult == SearchResult.LoadFailed -> Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            RequestErrorMessage(R.string.tickets_load_failed)
+            Button(onClick = onRetry) { Text(stringResource(R.string.tickets_retry)) }
+        }
+        else -> content(null)
     }
 }
 
@@ -181,10 +495,10 @@ fun SkyWayTopBar(showBackButton: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-fun ScreenContainer(content: @Composable () -> Unit) {
+fun ScreenContainer(permissionPrompt: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
-        content = content
+        content = permissionPrompt ?: content
     )
 }

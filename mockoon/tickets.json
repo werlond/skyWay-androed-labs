@@ -1,0 +1,182 @@
+[
+  {
+    "id": 1,
+    "from": "Москва",
+    "to": "Санкт-Петербург",
+    "date": "12.12.2026",
+    "price": 4500,
+    "airline": "Аэрофлот",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 2,
+    "from": "Москва",
+    "to": "Казань",
+    "date": "15.12.2026",
+    "price": 3800,
+    "airline": "S7",
+    "cabinClass": "COMFORT",
+    "isDirect": true
+  },
+  {
+    "id": 3,
+    "from": "Санкт-Петербург",
+    "to": "Сочи",
+    "date": "18.12.2026",
+    "price": 6200,
+    "airline": "Победа",
+    "cabinClass": "ECONOMY",
+    "isDirect": false
+  },
+  {
+    "id": 4,
+    "from": "Екатеринбург",
+    "to": "Москва",
+    "date": "20.12.2026",
+    "price": 5100,
+    "airline": "Уральские авиалинии",
+    "cabinClass": "BUSINESS",
+    "isDirect": false
+  },
+  {
+    "id": 5,
+    "from": "Новосибирск",
+    "to": "Москва",
+    "date": "22.12.2026",
+    "price": 7300,
+    "airline": "S7",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 6,
+    "from": "Казань",
+    "to": "Сочи",
+    "date": "25.12.2026",
+    "price": 4900,
+    "airline": "Аэрофлот",
+    "cabinClass": "ECONOMY",
+    "isDirect": false
+  },
+  {
+    "id": 7,
+    "from": "Москва",
+    "to": "Калининград",
+    "date": "28.12.2026",
+    "price": 5600,
+    "airline": "Россия",
+    "cabinClass": "COMFORT",
+    "isDirect": false
+  },
+  {
+    "id": 8,
+    "from": "Москва",
+    "to": "Сочи",
+    "date": "30.12.2026",
+    "price": 5400,
+    "airline": "Победа",
+    "cabinClass": "BUSINESS",
+    "isDirect": true
+  },
+  {
+    "id": 9,
+    "from": "Москва",
+    "to": "Сочи",
+    "date": "01.12.2026",
+    "price": 6100,
+    "airline": "Аэрофлот",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 10,
+    "from": "Москва",
+    "to": "Казань",
+    "date": "03.12.2026",
+    "price": 3500,
+    "airline": "Победа",
+    "cabinClass": "ECONOMY",
+    "isDirect": false
+  },
+  {
+    "id": 11,
+    "from": "Санкт-Петербург",
+    "to": "Москва",
+    "date": "05.12.2026",
+    "price": 4200,
+    "airline": "S7",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 12,
+    "from": "Москва",
+    "to": "Екатеринбург",
+    "date": "07.12.2026",
+    "price": 5800,
+    "airline": "Уральские авиалинии",
+    "cabinClass": "BUSINESS",
+    "isDirect": true
+  },
+  {
+    "id": 13,
+    "from": "Пенза",
+    "to": "Москва",
+    "date": "15.12.2026",
+    "price": 5200,
+    "airline": "Аэрофлот",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 14,
+    "from": "Москва",
+    "to": "Пенза",
+    "date": "18.12.2026",
+    "price": 4800,
+    "airline": "S7",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  },
+  {
+    "id": 15,
+    "from": "Пенза",
+    "to": "Санкт-Петербург",
+    "date": "20.12.2026",
+    "price": 6100,
+    "airline": "Россия",
+    "cabinClass": "COMFORT",
+    "isDirect": true
+  },
+  {
+    "id": 16,
+    "from": "Санкт-Петербург",
+    "to": "Пенза",
+    "date": "25.12.2026",
+    "price": 5900,
+    "airline": "Аэрофлот",
+    "cabinClass": "COMFORT",
+    "isDirect": false
+  },
+  {
+    "id": 17,
+    "from": "Пенза",
+    "to": "Сочи",
+    "date": "28.12.2026",
+    "price": 5600,
+    "airline": "Азимут",
+    "cabinClass": "ECONOMY",
+    "isDirect": false
+  },
+  {
+    "id": 18,
+    "from": "Сочи",
+    "to": "Пенза",
+    "date": "02.12.2026",
+    "price": 5300,
+    "airline": "Азимут",
+    "cabinClass": "ECONOMY",
+    "isDirect": true
+  }
+]

@@ -13,4 +13,6 @@ sealed interface Route : NavKey
 
 // Дочерние экраны
 @Serializable data class TicketDetail(val ticketId: Int, val returnTicketId: Int? = null) : Route
-@Serializable data object AccountSettings : Route
+@Serializable data class Checkout(val ticketId: Int, val returnTicketId: Int?, val purchaseId: String) : Route
+@Serializable data object Login : Route
+@Serializable data object Registration : Route

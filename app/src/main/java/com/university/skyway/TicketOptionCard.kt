@@ -2,6 +2,7 @@ package com.university.skyway
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -17,27 +19,34 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun TicketOptionCard(option: TicketOption, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedCard(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
+fun TicketOptionCard(
+    option: TicketOption,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    isPurchased: Boolean = false
+) {
+    val shape = MaterialTheme.shapes.large
+    val colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val content: @Composable ColumnScope.() -> Unit = {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
             if (maxWidth >= 284.dp * LocalDensity.current.fontScale) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TicketRoute(option, Modifier.weight(1f))
                     Spacer(Modifier.width(16.dp))
-                    TicketPrice(option)
+                    TicketPrice(option, isPurchased)
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     TicketRoute(option)
-                    TicketPrice(option)
+                    TicketPrice(option, isPurchased)
                 }
             }
         }
+    }
+    if (onClick == null) {
+        OutlinedCard(modifier = modifier, shape = shape, colors = colors, content = content)
+    } else {
+        OutlinedCard(onClick = onClick, modifier = modifier, shape = shape, colors = colors, content = content)
     }
 }
 
@@ -77,7 +86,7 @@ private fun TicketLPart(ticket: Ticket, legLabel: String? = null) {
     }
     Spacer(Modifier.height(4.dp))
     Text(
-        text = "${ticket.from} → ${ticket.to}",
+        text = ticketRouteLabel(ticket),
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.SemiBold
     )
@@ -90,8 +99,20 @@ private fun TicketLPart(ticket: Ticket, legLabel: String? = null) {
 }
 
 @Composable
-private fun TicketPrice(option: TicketOption) {
+internal fun ticketRouteLabel(ticket: Ticket): String {
+    val englishNames = LocalResources.current.getBoolean(R.bool.ticket_names_in_english)
+    val from = if (englishNames) ticket.fromEnglish ?: ticket.from else ticket.from
+    val to = if (englishNames) ticket.toEnglish ?: ticket.to else ticket.to
+    return stringResource(R.string.ticket_route_label, from, to)
+}
+
+@Composable
+private fun TicketPrice(option: TicketOption, isPurchased: Boolean) {
     Column {
+        if (isPurchased) {
+            PurchasedTicketLabel()
+            Spacer(Modifier.height(6.dp))
+        }
         Text(
             text = stringResource(R.string.fare_amount, option.totalPrice),
             style = MaterialTheme.typography.titleLarge,
@@ -104,6 +125,24 @@ private fun TicketPrice(option: TicketOption) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+internal fun PurchasedTicketLabel() {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(stringResource(R.string.ticket_purchased), style = MaterialTheme.typography.labelMedium)
         }
     }
 }

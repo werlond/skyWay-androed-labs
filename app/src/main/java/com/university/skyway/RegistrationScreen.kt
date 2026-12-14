@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun RegistrationScreen(
     state: RegistrationUiState,
+    connection: ServerConnection,
     onNameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
@@ -33,9 +34,12 @@ fun RegistrationScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val isSubmitting = state.status == RegistrationStatus.SUBMITTING
+    val canSubmit = state.canEdit && connection == ServerConnection.AVAILABLE
     val submit = {
-        focusManager.clearFocus()
-        onSubmit()
+        if (canSubmit) {
+            focusManager.clearFocus()
+            onSubmit()
+        }
     }
 
     Column(
@@ -79,10 +83,11 @@ fun RegistrationScreen(
             onDone = submit,
             enabled = state.canEdit
         )
-        if (state.status == RegistrationStatus.REQUEST_FAILED) {
+        if (state.status == RegistrationStatus.REQUEST_FAILED && connection == ServerConnection.AVAILABLE) {
             RequestErrorMessage(R.string.registration_request_failed)
         }
-        Button(onClick = submit, modifier = Modifier.fillMaxWidth(), enabled = state.canEdit) {
+        AuthConnectionNotice(connection)
+        Button(onClick = submit, modifier = Modifier.fillMaxWidth(), enabled = canSubmit) {
             Text(stringResource(if (isSubmitting) R.string.registration_submitting else R.string.registration_action))
         }
         if (isSubmitting) {

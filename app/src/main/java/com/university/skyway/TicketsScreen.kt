@@ -15,7 +15,7 @@ import androidx.compose.runtime.setValue
 
 @Composable
 fun TicketsScreen(
-    iTicketRepository: ITicketRepository = TicketsRepository,
+    iTicketRepository: ITicketRepository,
     onTicketClick: (Ticket) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }

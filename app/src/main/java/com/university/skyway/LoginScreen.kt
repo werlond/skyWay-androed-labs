@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun LoginScreen(
     state: LoginUiState,
+    connection: ServerConnection,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -40,9 +42,12 @@ fun LoginScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val isSubmitting = state.status == LoginStatus.SUBMITTING || state.status == LoginStatus.SIGNED_IN
+    val canSubmit = state.canEdit && connection == ServerConnection.AVAILABLE
     val submit = {
-        focusManager.clearFocus()
-        onSubmit()
+        if (canSubmit) {
+            focusManager.clearFocus()
+            onSubmit()
+        }
     }
 
     Column(
@@ -65,13 +70,16 @@ fun LoginScreen(
         )
         val errorMessage = when (state.status) {
             LoginStatus.INVALID_CREDENTIALS -> R.string.login_invalid_credentials
-            LoginStatus.REQUEST_FAILED -> R.string.login_request_failed
+            LoginStatus.REQUEST_FAILED -> R.string.login_request_failed.takeIf {
+                connection == ServerConnection.AVAILABLE
+            }
             else -> null
         }
         if (errorMessage != null) {
             RequestErrorMessage(errorMessage)
         }
-        Button(onClick = submit, modifier = Modifier.fillMaxWidth(), enabled = state.canEdit) {
+        AuthConnectionNotice(connection)
+        Button(onClick = submit, modifier = Modifier.fillMaxWidth(), enabled = canSubmit) {
             Text(stringResource(if (isSubmitting) R.string.login_submitting else R.string.login_action))
         }
         if (isSubmitting) {
@@ -86,8 +94,40 @@ fun LoginScreen(
                 text = stringResource(R.string.login_no_account),
                 style = MaterialTheme.typography.bodyMedium
             )
-            TextButton(onClick = onRegistrationClick, enabled = state.canEdit) {
+            TextButton(onClick = onRegistrationClick, enabled = canSubmit) {
                 Text(stringResource(R.string.registration_link))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AuthConnectionNotice(
+    connection: ServerConnection,
+    onNetworkPermissionClick: (() -> Unit)? = null
+) {
+    val message = when (connection) {
+        ServerConnection.AVAILABLE -> return
+        ServerConnection.CHECKING -> R.string.auth_connection_checking
+        ServerConnection.UNAVAILABLE -> R.string.auth_connection_unavailable
+        ServerConnection.PERMISSION_REQUIRED -> R.string.auth_connection_permission
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(message),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (connection == ServerConnection.PERMISSION_REQUIRED && onNetworkPermissionClick != null) {
+                TextButton(onClick = onNetworkPermissionClick) {
+                    Text(stringResource(R.string.tickets_allow_local_network))
+                }
             }
         }
     }

@@ -17,7 +17,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun MyTicketsScreen(state: MyTicketsUiState, onLoginClick: () -> Unit, onRetry: () -> Unit) {
+fun MyTicketsScreen(
+    state: MyTicketsUiState,
+    connection: ServerConnection,
+    onLoginClick: () -> Unit,
+    onNetworkPermissionClick: () -> Unit,
+    onRetry: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -30,7 +36,10 @@ fun MyTicketsScreen(state: MyTicketsUiState, onLoginClick: () -> Unit, onRetry: 
             MyTicketsUiState.SignInRequired -> item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.my_tickets_sign_in))
-                    Button(onClick = onLoginClick) { Text(stringResource(R.string.login_action)) }
+                    AuthConnectionNotice(connection, onNetworkPermissionClick)
+                    Button(onClick = onLoginClick, enabled = connection == ServerConnection.AVAILABLE) {
+                        Text(stringResource(R.string.login_action))
+                    }
                 }
             }
             MyTicketsUiState.Loading -> item { CircularProgressIndicator() }

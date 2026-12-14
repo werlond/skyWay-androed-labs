@@ -29,6 +29,7 @@ fun CheckoutScreen(
     option: TicketOption?,
     state: CheckoutState,
     isSignedIn: Boolean,
+    connection: ServerConnection,
     onPay: () -> Unit,
     onLoginClick: () -> Unit,
     onMyTicketsClick: () -> Unit
@@ -75,7 +76,12 @@ fun CheckoutScreen(
             reason == PurchaseError.UNAVAILABLE -> RequestErrorMessage(R.string.checkout_ticket_unavailable)
             reason == PurchaseError.INVALID_REQUEST -> RequestErrorMessage(R.string.checkout_invalid_request)
             !isSignedIn && !paying -> {
-                Button(onClick = onLoginClick, modifier = Modifier.fillMaxWidth()) {
+                AuthConnectionNotice(connection)
+                Button(
+                    onClick = onLoginClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = connection == ServerConnection.AVAILABLE
+                ) {
                     Text(stringResource(R.string.checkout_sign_in))
                 }
             }

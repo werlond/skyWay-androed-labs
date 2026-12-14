@@ -9,11 +9,14 @@ import java.time.ZoneOffset
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class SearchForm(
     val from: String = "",
@@ -38,12 +41,13 @@ sealed interface SearchResult {
 data class SearchUiState(
     val form: SearchForm = SearchForm(),
     val result: SearchResult = SearchResult.Idle,
-    val isRefreshing: Boolean = false,
-    val refreshFailed: Boolean = false
+    val refreshFailed: Boolean = false,
+    val serverConnection: ServerConnection = ServerConnection.CHECKING
 )
 
+enum class ServerConnection { CHECKING, AVAILABLE, UNAVAILABLE, PERMISSION_REQUIRED }
+
 sealed interface SearchAction {
-    data object RefreshCatalog : SearchAction
     data class ChangeFrom(val value: String) : SearchAction
     data class ChangeTo(val value: String) : SearchAction
     data object SwapCities : SearchAction
@@ -54,31 +58,47 @@ sealed interface SearchAction {
     data class SetDirectOnly(val enabled: Boolean) : SearchAction
 }
 
+private data class CatalogSyncState(
+    val connection: ServerConnection = ServerConnection.CHECKING,
+    val failed: Boolean = false
+)
+
 class SearchViewModel(
     private val repository: ITicketRepository,
     private val savedState: SavedStateHandle
 ) : ViewModel() {
-    private val mutableUiState = MutableStateFlow(
-        SearchUiState(
-            form = savedState["form"] ?: SearchForm(),
-            result = SearchResult.Loading
-        )
-    )
-    val uiState: StateFlow<SearchUiState> = mutableUiState.asStateFlow()
-    private var catalogLoad: Job? = null
+    private val formState = savedState.getStateFlow("form", SearchForm())
+    private val syncState = MutableStateFlow(CatalogSyncState())
+    private val syncMutex = Mutex()
 
-    fun loadCatalogIfNeeded() {
-        if (uiState.value.result == SearchResult.Loading) loadCatalog()
+    val uiState: StateFlow<SearchUiState> = combine(formState, repository.catalog, syncState) { filters, catalog, sync ->
+        val result = when {
+            catalog != null -> search(filters)
+            sync.failed -> SearchResult.LoadFailed
+            else -> SearchResult.Loading
+        }
+        SearchUiState(
+            form = filters,
+            result = result,
+            refreshFailed = catalog != null && sync.failed,
+            serverConnection = sync.connection
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        SearchUiState(form = formState.value, result = SearchResult.Loading)
+    )
+
+    suspend fun syncWhileActive() {
+        while (true) {
+            val connected = syncWithServer()
+            delay(if (connected) 15_000L else 5_000L)
+        }
     }
 
     fun onAction(action: SearchAction) {
-        val state = uiState.value
-        val form = state.form
+        val form = formState.value
         val updatedForm = when (action) {
-            SearchAction.RefreshCatalog -> {
-                loadCatalog(forceRefresh = true)
-                return
-            }
             is SearchAction.ChangeFrom -> form.copy(from = action.value)
             is SearchAction.ChangeTo -> form.copy(to = action.value)
             SearchAction.SwapCities -> form.copy(from = form.to, to = form.from)
@@ -89,45 +109,26 @@ class SearchViewModel(
             is SearchAction.SetDirectOnly -> form.copy(directOnly = action.enabled)
         }
         savedState["form"] = updatedForm
-        mutableUiState.value = when (state.result) {
-            SearchResult.Loading, SearchResult.LoadFailed -> state.copy(form = updatedForm)
-            else -> buildUiState(updatedForm).copy(
-                isRefreshing = state.isRefreshing,
-                refreshFailed = state.refreshFailed
-            )
-        }
     }
 
-    private fun loadCatalog(forceRefresh: Boolean = false) {
-        if (catalogLoad?.isActive == true) return
-        val state = uiState.value
-        val hasCatalog = repository.catalog.value != null
-        mutableUiState.value = if (hasCatalog) {
-            buildUiState(state.form).copy(isRefreshing = true)
-        } else {
-            state.copy(result = SearchResult.Loading)
+    suspend fun syncWithServer(): Boolean = syncMutex.withLock {
+        val result = try {
+            repository.refreshCatalog()
+            CatalogSyncState(ServerConnection.AVAILABLE)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: TicketServerUnavailable) {
+            CatalogSyncState(ServerConnection.UNAVAILABLE, failed = true)
+        } catch (error: Exception) {
+            Logger.getLogger(SearchViewModel::class.java.name).log(Level.WARNING, "Could not load ticket catalog", error)
+            CatalogSyncState(ServerConnection.AVAILABLE, failed = true)
         }
-        catalogLoad = viewModelScope.launch {
-            try {
-                repository.loadCatalog(forceRefresh)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.getLogger(SearchViewModel::class.java.name).log(Level.WARNING, "Could not load ticket catalog", e)
-                val latest = uiState.value
-                mutableUiState.value = if (hasCatalog) {
-                    latest.copy(isRefreshing = false, refreshFailed = true)
-                } else {
-                    latest.copy(result = SearchResult.LoadFailed)
-                }
-                return@launch
-            }
-            mutableUiState.value = buildUiState(uiState.value.form)
-        }
+        syncState.value = result
+        result.connection == ServerConnection.AVAILABLE
     }
 
-    private fun buildUiState(form: SearchForm): SearchUiState {
-        if (form.hasEmptyRoute) return SearchUiState(form, SearchResult.Idle)
+    private fun search(form: SearchForm): SearchResult {
+        if (form.hasEmptyRoute) return SearchResult.Idle
 
         val search = TicketSearch(
             from = form.from,
@@ -138,13 +139,12 @@ class SearchViewModel(
             roundTrip = form.returnTicket,
             returnDate = form.returnDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
         )
-        val result = if (search.roundTrip && search.returnDate != null && search.departureDate != null &&
+        return if (search.roundTrip && search.returnDate != null && search.departureDate != null &&
             search.returnDate < search.departureDate
         ) {
             SearchResult.InvalidDates
         } else {
             SearchResult.Completed(repository.searchByRoute(search))
         }
-        return SearchUiState(form, result)
     }
 }

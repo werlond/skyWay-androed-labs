@@ -1,9 +1,15 @@
 package com.university.skyway
 
+import androidx.room.withTransaction
 import java.io.IOException
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -21,25 +27,45 @@ interface IPurchasesRepository {
     suspend fun loadPurchases(token: String)
 }
 
-object PurchasesRepository : IPurchasesRepository {
-    private val api by lazy { PurchasesApi(MockoonNetwork.client, MockoonNetwork.BASE_URL) }
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class PurchasesRepository(
+    private val api: PurchasesApi,
+    private val authRepository: IAuthRepository,
+    private val database: SkyWayDatabase,
+    scope: CoroutineScope
+) : IPurchasesRepository {
+    private val purchaseDao = database.purchaseDao()
     private val requestMutex = Mutex()
-    private val mutableHistory = MutableStateFlow<PurchaseHistory?>(null)
-    override val history = mutableHistory.asStateFlow()
+    override val history = authRepository.session.flatMapLatest { session ->
+        if (session == null) {
+            flowOf(null)
+        } else {
+            purchaseDao.observePurchases(session.profile.email).map { cached ->
+                cached?.let {
+                    PurchaseHistory(
+                        session.token,
+                        it.purchases.sortedByDescending { row -> row.purchase.position }
+                            .map(PurchaseWithFlights::toPurchase)
+                    )
+                }
+            }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     override suspend fun pay(id: String, option: TicketOption): Purchase {
-        val token = AuthRepository.session.value?.token
+        val session = authRepository.session.value
             ?: throw PurchaseException(PurchaseError.SIGN_IN_REQUIRED)
+        val token = session.token
 
         return requestMutex.withLock {
-            if (AuthRepository.session.value?.token != token) {
+            if (authRepository.session.value?.token != token) {
                 throw PurchaseException(PurchaseError.SIGN_IN_REQUIRED)
             }
             val request = PurchaseRequestDto(id, option.outbound.id, option.inbound?.id, option.totalPrice)
             val purchase = try {
                 api.pay(request, token).toPurchase()
             } catch (error: PurchaseException) {
-                if (error.reason == PurchaseError.SIGN_IN_REQUIRED) AuthRepository.expireSession(token)
+                if (error.reason == PurchaseError.SIGN_IN_REQUIRED) authRepository.expireSession(token)
                 throw error
             }
 
@@ -48,32 +74,64 @@ object PurchasesRepository : IPurchasesRepository {
             ) {
                 throw IOException("Unexpected purchase response")
             }
-            if (AuthRepository.session.value?.token == token) {
-                val existing = history.value?.takeIf { it.sessionToken == token }?.purchases.orEmpty()
-                if (existing.none { it.id == purchase.id }) {
-                    mutableHistory.value = PurchaseHistory(token, listOf(purchase) + existing)
-                }
-            }
+            saveConfirmedPurchase(session.profile.email, purchase)
             purchase
         }
     }
 
     override suspend fun loadPurchases(token: String) {
         requestMutex.withLock {
-            if (AuthRepository.session.value?.token != token) return@withLock
+            val session = authRepository.session.value
+            if (session?.token != token) return@withLock
 
             val purchases = try {
                 api.loadPurchases(token).map { it.toPurchase() }
             } catch (error: PurchaseException) {
-                if (error.reason == PurchaseError.SIGN_IN_REQUIRED) AuthRepository.expireSession(token)
+                if (error.reason == PurchaseError.SIGN_IN_REQUIRED) authRepository.expireSession(token)
                 throw error
             }
-            if (AuthRepository.session.value?.token == token) {
-                mutableHistory.value = PurchaseHistory(token, purchases)
+            if (authRepository.session.value?.token == token) {
+                val email = session.profile.email
+                database.withTransaction {
+                    purchaseDao.clearPurchases(email)
+                    purchaseDao.savePurchases(purchases.mapIndexed { index, purchase ->
+                        purchase.toEntity(email, (purchases.size - index).toLong())
+                    })
+                    purchaseDao.saveFlights(purchases.flatMap { it.toFlightEntities(email) })
+                    database.cacheSnapshotDao().save(CacheSnapshotEntity(email))
+                }
             }
+        }
+    }
+
+    private suspend fun saveConfirmedPurchase(email: String, purchase: Purchase) {
+        database.withTransaction {
+            if (purchaseDao.containsPurchase(purchase.keyFor(email))) return@withTransaction
+
+            val position = purchaseDao.latestPosition(email) + 1
+            purchaseDao.savePurchases(listOf(purchase.toEntity(email, position)))
+            purchaseDao.saveFlights(purchase.toFlightEntities(email))
+            database.cacheSnapshotDao().save(CacheSnapshotEntity(email))
         }
     }
 
     private fun PurchaseDto.toPurchase(): Purchase =
         Purchase(id, TicketOption(outbound.toTicket(), inbound?.toTicket()))
+
+    private fun Purchase.keyFor(email: String): String = "$email:$id"
+
+    private fun Purchase.toEntity(email: String, position: Long) =
+        PurchaseEntity(keyFor(email), id, email, position)
+
+    private fun Purchase.toFlightEntities(email: String): List<PurchasedFlightEntity> {
+        val key = keyFor(email)
+        val outbound = option.outbound
+        val inbound = option.inbound
+        return buildList {
+            add(PurchasedFlightEntity(key, false, outbound.id, outbound.toFlightColumns()))
+            if (inbound != null) {
+                add(PurchasedFlightEntity(key, true, inbound.id, inbound.toFlightColumns()))
+            }
+        }
+    }
 }

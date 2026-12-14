@@ -39,7 +39,9 @@ private enum class AccountSetting { THEME, LANGUAGE }
 @Composable
 fun AccountScreen(
     state: AccountUiState,
+    connection: ServerConnection,
     onLoginClick: () -> Unit,
+    onNetworkPermissionClick: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onSignOut: () -> Unit
@@ -55,7 +57,9 @@ fun AccountScreen(
             if (profile == null) {
                 GuestAccount(
                     modifier = Modifier.fillMaxWidth().heightIn(min = screenHeight * 0.65f),
-                    onLoginClick = onLoginClick
+                    connection = connection,
+                    onLoginClick = onLoginClick,
+                    onNetworkPermissionClick = onNetworkPermissionClick
                 )
             } else {
                 SignedInProfile(profile, onSignOut)
@@ -66,7 +70,12 @@ fun AccountScreen(
 }
 
 @Composable
-private fun GuestAccount(modifier: Modifier, onLoginClick: () -> Unit) {
+private fun GuestAccount(
+    modifier: Modifier,
+    connection: ServerConnection,
+    onLoginClick: () -> Unit,
+    onNetworkPermissionClick: () -> Unit
+) {
     Column(
         modifier = modifier.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -77,7 +86,8 @@ private fun GuestAccount(modifier: Modifier, onLoginClick: () -> Unit) {
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center
         )
-        Button(onClick = onLoginClick) {
+        AuthConnectionNotice(connection, onNetworkPermissionClick)
+        Button(onClick = onLoginClick, enabled = connection == ServerConnection.AVAILABLE) {
             Text(stringResource(R.string.login_action))
         }
     }

@@ -78,23 +78,9 @@ fun SearchScreen(
         }
 
         val result = state.result
-        if (result != SearchResult.Loading && result != SearchResult.LoadFailed) {
+        if (state.refreshFailed) {
             item {
-                Column {
-                    if (state.refreshFailed) {
-                        RequestErrorMessage(R.string.tickets_refresh_failed)
-                    }
-                    TextButton(
-                        onClick = { onAction(SearchAction.RefreshCatalog) },
-                        enabled = !state.isRefreshing
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.isRefreshing) R.string.tickets_loading else R.string.tickets_refresh
-                            )
-                        )
-                    }
-                }
+                RequestErrorMessage(R.string.tickets_refresh_failed)
             }
         }
         when (result) {
@@ -110,15 +96,7 @@ fun SearchScreen(
                 }
             }
             SearchResult.LoadFailed -> item {
-                Column {
-                    Text(
-                        text = stringResource(R.string.tickets_load_failed),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = { onAction(SearchAction.RefreshCatalog) }) {
-                        Text(stringResource(R.string.tickets_retry))
-                    }
-                }
+                RequestErrorMessage(R.string.tickets_load_failed)
             }
             SearchResult.InvalidDates -> item {
                 Text(stringResource(R.string.return_before_departure), color = MaterialTheme.colorScheme.error)
@@ -346,8 +324,6 @@ fun SearchScreenPreviewDark() = SearchPreview(darkTheme = true)
 @Composable
 private fun SearchPreview(darkTheme: Boolean) {
     SkyWayTheme(darkTheme = darkTheme, dynamicColor = false) {
-        SkyWayApp(TicketsRepository) { onTicketClick ->
-            SearchScreen(SearchUiState(), onAction = {}, onTicketClick = onTicketClick)
-        }
+        SearchScreen(SearchUiState(), onAction = {})
     }
 }

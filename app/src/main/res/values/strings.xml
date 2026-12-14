@@ -40,6 +40,9 @@
     <string name="account_email_required">Введите электронную почту</string>
     <string name="account_email_invalid">Введите почту в формате name@example.com</string>
     <string name="login_title">Вход в аккаунт</string>
+    <string name="auth_connection_checking">Проверяем связь с сервером…</string>
+    <string name="auth_connection_unavailable">Нет связи с сервером. Войти или создать аккаунт можно после подключения.</string>
+    <string name="auth_connection_permission">Разрешите доступ к локальной сети для входа и регистрации.</string>
     <string name="password_label">Пароль</string>
     <string name="password_required">Введите пароль</string>
     <string name="login_action">Войти</string>
@@ -74,7 +77,7 @@
     <string name="checkout_open_my_tickets">Открыть мои билеты</string>
     <string name="checkout_sign_in">Войти, чтобы оплатить</string>
     <string name="checkout_payment_failed">Не удалось подтвердить оплату. Повторите попытку</string>
-    <string name="checkout_invalid_request">Обновите билеты в поиске и начните покупку заново</string>
+    <string name="checkout_invalid_request">Дождитесь обновления каталога в поиске и начните покупку заново</string>
     <string name="checkout_ticket_unavailable">Один из выбранных рейсов недоступен</string>
 
     <string name="ticket_not_found">Билет не найден</string>
@@ -87,7 +90,6 @@
     <string name="search_no_results">Ничего не найдено</string>
     <string name="tickets_loading">Загружаем билеты…</string>
     <string name="tickets_load_failed">Не удалось загрузить билеты. Проверь подключение к серверу.</string>
-    <string name="tickets_refresh">Обновить билеты</string>
     <string name="tickets_refresh_failed">Не удалось обновить каталог. Показаны ранее загруженные билеты.</string>
     <string name="tickets_retry">Повторить</string>
     <string name="tickets_local_network_needed">Разрешите SkyWay доступ к локальной сети для подключения к Mockoon.</string>

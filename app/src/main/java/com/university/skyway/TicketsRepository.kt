@@ -1,36 +1,51 @@
 package com.university.skyway
 
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 interface ITicketRepository {
     val catalog: StateFlow<List<Ticket>?>
-    suspend fun loadCatalog(forceRefresh: Boolean = false)
+    suspend fun refreshCatalog()
     fun searchByRoute(search: TicketSearch): List<TicketOption>
     fun searchByText(query: String): List<Ticket>
 }
 
-object TicketsRepository : ITicketRepository {
-    private val api by lazy {
-        TicketsApi(MockoonNetwork.client, MockoonNetwork.BASE_URL)
-    }
+internal class TicketsRepository(
+    private val api: TicketsApi,
+    private val database: SkyWayDatabase,
+    scope: CoroutineScope
+) : ITicketRepository {
+    private val ticketDao = database.ticketDao()
     private val catalogMutex = Mutex()
 
-    private val mutableCatalog = MutableStateFlow<List<Ticket>?>(null)
-    override val catalog = mutableCatalog.asStateFlow()
+    override val catalog = ticketDao.observeCatalog(CATALOG_CACHE_KEY)
+        .map { cached ->
+            cached?.tickets?.sortedBy { it.position }?.map { it.flight.toTicket(it.id) }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
-    override suspend fun loadCatalog(forceRefresh: Boolean) {
+    override suspend fun refreshCatalog() {
         catalogMutex.withLock {
-            if (catalog.value != null && !forceRefresh) return
-
             val loadedTickets = api.fetchTickets().map(TicketDto::toTicket)
             require(loadedTickets.distinctBy { it.id }.size == loadedTickets.size) {
                 "Ticket catalog contains duplicate IDs"
             }
-            mutableCatalog.value = loadedTickets
+            if (loadedTickets == catalog.value) return
+
+            val rows = loadedTickets.mapIndexed { position, ticket ->
+                TicketEntity(ticket.id, position, ticket.toFlightColumns())
+            }
+            database.withTransaction {
+                ticketDao.clearCatalog()
+                ticketDao.saveTickets(rows)
+                database.cacheSnapshotDao().save(CacheSnapshotEntity(CATALOG_CACHE_KEY))
+            }
         }
     }
 

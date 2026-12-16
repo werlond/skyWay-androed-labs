@@ -17,7 +17,8 @@ internal data class PurchaseEntity(
     @PrimaryKey val purchaseKey: String,
     val purchaseId: String,
     val accountEmail: String,
-    val position: Long
+    val position: Long,
+    val passengerName: String?
 )
 
 @Entity(
@@ -49,6 +50,7 @@ internal data class PurchaseWithFlights(
         val inbound = flights.firstOrNull { it.isReturn }
         return Purchase(
             id = purchase.purchaseId,
+            passengerName = purchase.passengerName,
             option = TicketOption(
                 outbound = outbound.flight.toTicket(outbound.ticketId),
                 inbound = inbound?.flight?.toTicket(inbound.ticketId)

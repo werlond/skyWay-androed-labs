@@ -15,7 +15,7 @@ class TicketsApi(
 ) {
     suspend fun fetchTickets(): List<TicketDto> {
         val body = try {
-            client.get("${baseUrl.trimEnd('/')}/tickets") {
+            client.get("$baseUrl/tickets") {
                 expectSuccess = true
             }.bodyAsText()
         } catch (error: IOException) {

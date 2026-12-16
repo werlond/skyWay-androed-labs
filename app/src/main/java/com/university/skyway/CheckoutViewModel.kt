@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class PassengerForm(val name: FullName, val nameInvalid: Boolean = false)
+
 sealed interface CheckoutState {
     data object Ready : CheckoutState
     data object Paying : CheckoutState
@@ -26,6 +28,15 @@ class CheckoutViewModel(
     private val repository: IPurchasesRepository,
     authRepository: IAuthRepository
 ) : ViewModel() {
+    private val editedPassenger = MutableStateFlow<PassengerForm?>(null)
+    val passenger = combine(authRepository.session, editedPassenger) { session, edited ->
+        edited ?: PassengerForm(session?.profile?.name ?: FullName("", "", ""))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        PassengerForm(authRepository.session.value?.profile?.name ?: FullName("", "", ""))
+    )
+
     val option = ticketsRepository.catalog
         .map { it?.findOption(ticketId, returnTicketId) }
         .stateIn(
@@ -43,6 +54,11 @@ class CheckoutViewModel(
         if (confirmedPurchase != null) CheckoutState.Paid(confirmedPurchase) else state
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CheckoutState.Ready)
 
+    fun changePassengerName(name: FullName) {
+        if (mutableUiState.value == CheckoutState.Paying || uiState.value is CheckoutState.Paid) return
+        editedPassenger.value = PassengerForm(name, passenger.value.nameInvalid)
+    }
+
     fun pay() {
         val ticketOption = option.value ?: return
         if (uiState.value is CheckoutState.Paid) return
@@ -52,10 +68,17 @@ class CheckoutViewModel(
             else -> return
         }
 
+        val name = (editedPassenger.value ?: passenger.value).name.trimmed()
+        if (!name.isValid()) {
+            editedPassenger.value = PassengerForm(name, nameInvalid = true)
+            return
+        }
+
+        editedPassenger.value = PassengerForm(name)
         mutableUiState.value = CheckoutState.Paying
         viewModelScope.launch {
             mutableUiState.value = try {
-                CheckoutState.Paid(repository.pay(purchaseId, ticketOption))
+                CheckoutState.Paid(repository.pay(purchaseId, ticketOption, name.displayName))
             } catch (error: PurchaseException) {
                 CheckoutState.Rejected(error.reason)
             } catch (error: CancellationException) {

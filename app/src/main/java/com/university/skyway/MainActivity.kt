@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
                         onNetworkPermissionClick = ::handleLocalNetworkPermission,
                         onCheckServer = { localNetworkAllowed && searchViewModel.syncWithServer() },
                         onThemeChange = accountViewModel::changeTheme,
+                        onEditName = accountViewModel::editName,
+                        onSaveName = accountViewModel::saveName,
                         onLanguageChange = accountViewModel::changeLanguage,
                         onRefreshPurchases = {
                             when {
@@ -251,6 +253,8 @@ fun SkyWayApp(
     networkPermissionPrompt: (@Composable () -> Unit)? = null,
     onNetworkPermissionClick: () -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit = {},
+    onEditName: (FullName?) -> Unit,
+    onSaveName: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit = {},
     onRefreshPurchases: () -> Unit = {},
     onSignOut: () -> Unit = {},
@@ -296,7 +300,7 @@ fun SkyWayApp(
         }
     }
 
-    LaunchedEffect(accountState.profile) {
+    LaunchedEffect(accountState.profile?.email) {
         if (accountState.profile != null) {
             topLevelBackStack.returnToTabRoot(AccountTab)
             val returnTo = topLevelBackStack.returnAfterLogin
@@ -338,6 +342,8 @@ fun SkyWayApp(
                     onLoginClick = { openLogin() },
                     onNetworkPermissionClick = onNetworkPermissionClick,
                     onThemeChange = onThemeChange,
+                    onEditName = onEditName,
+                    onSaveName = onSaveName,
                     onLanguageChange = onLanguageChange,
                     onSignOut = onSignOut
                 )
@@ -413,6 +419,7 @@ fun SkyWayApp(
                 )
             }
             val state by checkoutViewModel.uiState.collectAsStateWithLifecycle()
+            val passenger by checkoutViewModel.passenger.collectAsStateWithLifecycle()
             val option by checkoutViewModel.option.collectAsStateWithLifecycle()
             val paid = (state as? CheckoutState.Paid)?.purchase
             val permissionPrompt = networkPermissionPrompt.takeIf { paid == null }
@@ -421,6 +428,8 @@ fun SkyWayApp(
                     CheckoutScreen(
                         option = ticket,
                         state = state,
+                        passenger = passenger,
+                        onPassengerNameChange = checkoutViewModel::changePassengerName,
                         isSignedIn = accountState.profile != null,
                         connection = authConnection,
                         onPay = checkoutViewModel::pay,

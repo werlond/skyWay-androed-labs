@@ -6,6 +6,8 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 internal const val CATALOG_CACHE_KEY = "ticket-catalog"
 
@@ -26,11 +28,19 @@ internal interface CacheSnapshotDao {
         PurchaseEntity::class,
         PurchasedFlightEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 internal abstract class SkyWayDatabase : RoomDatabase() {
     abstract fun ticketDao(): TicketDao
     abstract fun purchaseDao(): PurchaseDao
     abstract fun cacheSnapshotDao(): CacheSnapshotDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE purchases ADD COLUMN passengerName TEXT")
+            }
+        }
+    }
 }

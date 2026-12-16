@@ -7,26 +7,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun RegistrationScreen(
     state: RegistrationUiState,
     connection: ServerConnection,
-    onNameChange: (String) -> Unit,
+    onNameChange: (FullName) -> Unit,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -54,21 +51,12 @@ fun RegistrationScreen(
             }
             return@Column
         }
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = onNameChange,
-            modifier = Modifier.fillMaxWidth(),
+        FullNameFields(
+            name = state.name,
+            onNameChange = onNameChange,
+            showErrors = state.nameInvalid,
             enabled = state.canEdit,
-            label = { Text(stringResource(R.string.registration_name_label)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Words,
-                imeAction = ImeAction.Next
-            ),
-            isError = state.nameInvalid,
-            supportingText = if (state.nameInvalid) {
-                { Text(stringResource(R.string.registration_name_invalid)) }
-            } else null
+            lastAction = ImeAction.Next
         )
         EmailField(
             value = state.email,

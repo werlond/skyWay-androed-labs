@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.dp
 fun CheckoutScreen(
     option: TicketOption?,
     state: CheckoutState,
+    passenger: PassengerForm,
+    onPassengerNameChange: (FullName) -> Unit,
     isSignedIn: Boolean,
     connection: ServerConnection,
     onPay: () -> Unit,
@@ -35,7 +38,7 @@ fun CheckoutScreen(
     onMyTicketsClick: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (option == null) {
@@ -51,7 +54,11 @@ fun CheckoutScreen(
                 },
                 style = MaterialTheme.typography.headlineSmall
             )
-            TicketOptionCard(state.purchase.option, modifier = Modifier.fillMaxWidth())
+            TicketOptionCard(
+                option = state.purchase.option,
+                passengerName = state.purchase.passengerName,
+                modifier = Modifier.fillMaxWidth()
+            )
             Button(onClick = onMyTicketsClick, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.checkout_open_my_tickets))
             }
@@ -64,6 +71,17 @@ fun CheckoutScreen(
             style = MaterialTheme.typography.headlineSmall
         )
         TicketOptionCard(option, modifier = Modifier.fillMaxWidth())
+        val paying = state == CheckoutState.Paying
+        if (isSignedIn) {
+            Text(stringResource(R.string.passenger_details), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.passenger_hint), style = MaterialTheme.typography.bodyMedium)
+            FullNameFields(
+                name = passenger.name,
+                onNameChange = onPassengerNameChange,
+                showErrors = passenger.nameInvalid,
+                enabled = !paying
+            )
+        }
         ListItem(
             headlineContent = { Text(stringResource(R.string.checkout_demo_card)) },
             supportingContent = { Text(stringResource(R.string.checkout_no_charge)) },
@@ -71,7 +89,6 @@ fun CheckoutScreen(
         )
 
         val reason = (state as? CheckoutState.Rejected)?.reason
-        val paying = state == CheckoutState.Paying
         when {
             reason == PurchaseError.UNAVAILABLE -> RequestErrorMessage(R.string.checkout_ticket_unavailable)
             reason == PurchaseError.INVALID_REQUEST -> RequestErrorMessage(R.string.checkout_invalid_request)

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class Purchase(val id: String, val option: TicketOption)
+data class Purchase(val id: String, val option: TicketOption, val passengerName: String?)
 
 data class PurchaseHistory(val sessionToken: String, val purchases: List<Purchase>)
 
@@ -23,7 +23,7 @@ class PurchaseException(val reason: PurchaseError) : IOException(reason.name)
 
 interface IPurchasesRepository {
     val history: StateFlow<PurchaseHistory?>
-    suspend fun pay(id: String, option: TicketOption): Purchase
+    suspend fun pay(id: String, option: TicketOption, passengerName: String): Purchase
     suspend fun loadPurchases(token: String)
 }
 
@@ -52,7 +52,7 @@ internal class PurchasesRepository(
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    override suspend fun pay(id: String, option: TicketOption): Purchase {
+    override suspend fun pay(id: String, option: TicketOption, passengerName: String): Purchase {
         val session = authRepository.session.value
             ?: throw PurchaseException(PurchaseError.SIGN_IN_REQUIRED)
         val token = session.token
@@ -61,7 +61,13 @@ internal class PurchasesRepository(
             if (authRepository.session.value?.token != token) {
                 throw PurchaseException(PurchaseError.SIGN_IN_REQUIRED)
             }
-            val request = PurchaseRequestDto(id, option.outbound.id, option.inbound?.id, option.totalPrice)
+            val request = PurchaseRequestDto(
+                id = id,
+                ticketId = option.outbound.id,
+                returnTicketId = option.inbound?.id,
+                expectedTotal = option.totalPrice,
+                passengerName = passengerName
+            )
             val purchase = try {
                 api.pay(request, token).toPurchase()
             } catch (error: PurchaseException) {
@@ -70,7 +76,7 @@ internal class PurchasesRepository(
             }
 
             if (purchase.id != id || purchase.option.selection != option.selection ||
-                purchase.option.totalPrice != request.expectedTotal
+                purchase.option.totalPrice != request.expectedTotal || purchase.passengerName != passengerName
             ) {
                 throw IOException("Unexpected purchase response")
             }
@@ -116,12 +122,12 @@ internal class PurchasesRepository(
     }
 
     private fun PurchaseDto.toPurchase(): Purchase =
-        Purchase(id, TicketOption(outbound.toTicket(), inbound?.toTicket()))
+        Purchase(id, TicketOption(outbound.toTicket(), inbound?.toTicket()), passengerName)
 
     private fun Purchase.keyFor(email: String): String = "$email:$id"
 
     private fun Purchase.toEntity(email: String, position: Long) =
-        PurchaseEntity(keyFor(email), id, email, position)
+        PurchaseEntity(keyFor(email), id, email, position, passengerName)
 
     private fun Purchase.toFlightEntities(email: String): List<PurchasedFlightEntity> {
         val key = keyFor(email)

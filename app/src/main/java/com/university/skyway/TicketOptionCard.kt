@@ -23,7 +23,8 @@ fun TicketOptionCard(
     option: TicketOption,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    isPurchased: Boolean = false
+    isPurchased: Boolean = false,
+    passengerName: String? = null
 ) {
     val shape = MaterialTheme.shapes.large
     val colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -41,6 +42,14 @@ fun TicketOptionCard(
                     TicketPrice(option, isPurchased)
                 }
             }
+        }
+        if (!passengerName.isNullOrBlank()) {
+            HorizontalDivider()
+            Text(
+                text = stringResource(R.string.ticket_passenger, passengerName),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
     if (onClick == null) {

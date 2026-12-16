@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 enum class RegistrationStatus { IDLE, SUBMITTING, REQUEST_FAILED, REGISTERED }
 
 data class RegistrationUiState(
-    val name: String = "",
+    val name: FullName = FullName("", "", ""),
     val email: String = "",
     val password: String = "",
     val nameInvalid: Boolean = false,
@@ -27,9 +27,9 @@ class RegistrationViewModel(private val authRepository: IAuthRepository) : ViewM
     private val mutableUiState = MutableStateFlow(RegistrationUiState())
     val uiState = mutableUiState.asStateFlow()
 
-    fun changeName(name: String) {
+    fun changeName(name: FullName) {
         mutableUiState.update { state ->
-            if (state.canEdit) state.copy(name = name, nameInvalid = false, status = RegistrationStatus.IDLE)
+            if (state.canEdit) state.copy(name = name, status = RegistrationStatus.IDLE)
             else state
         }
     }
@@ -53,9 +53,9 @@ class RegistrationViewModel(private val authRepository: IAuthRepository) : ViewM
         val state = mutableUiState.value
         if (!state.canEdit) return
 
-        val name = state.name.trim()
+        val name = state.name.trimmed()
         val email = state.email.trim().lowercase()
-        val nameInvalid = name.isEmpty() || name.length > 80
+        val nameInvalid = !name.isValid()
         val emailError = validateAccountEmail(email)
         val passwordInvalid = state.password.length !in 8..128
         if (nameInvalid || emailError != null || passwordInvalid) {

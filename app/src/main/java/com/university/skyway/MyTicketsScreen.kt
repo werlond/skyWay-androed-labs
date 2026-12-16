@@ -62,7 +62,11 @@ fun MyTicketsScreen(
                     item { Text(stringResource(R.string.my_tickets_empty)) }
                 }
                 items(state.purchases, key = { it.id }) { purchase ->
-                    TicketOptionCard(option = purchase.option, modifier = Modifier.fillMaxWidth())
+                    TicketOptionCard(
+                        option = purchase.option,
+                        passengerName = purchase.passengerName,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

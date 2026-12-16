@@ -10,7 +10,9 @@ class SkyWayApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val database by lazy {
-        Room.databaseBuilder(applicationContext, SkyWayDatabase::class.java, "skyway.db").build()
+        Room.databaseBuilder(applicationContext, SkyWayDatabase::class.java, "skyway.db")
+            .addMigrations(SkyWayDatabase.MIGRATION_1_2)
+            .build()
     }
 
     internal val ticketsRepository by lazy {

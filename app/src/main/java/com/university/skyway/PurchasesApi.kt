@@ -19,18 +19,23 @@ internal data class PurchaseRequestDto(
     val id: String,
     val ticketId: Int,
     val returnTicketId: Int? = null,
-    val expectedTotal: Int
+    val expectedTotal: Int,
+    val passengerName: String
 )
 
 @Serializable
-internal data class PurchaseDto(val id: String, val outbound: TicketDto, val inbound: TicketDto? = null)
+internal data class PurchaseDto(
+    val id: String,
+    val outbound: TicketDto,
+    val inbound: TicketDto? = null,
+    val passengerName: String? = null
+)
 
 internal class PurchasesApi(private val client: HttpClient, baseUrl: String) {
-    private val url = "${baseUrl.trimEnd('/')}/purchases"
+    private val url = "$baseUrl/purchases"
 
     suspend fun pay(request: PurchaseRequestDto, token: String): PurchaseDto {
         val response = client.post(url) {
-            expectSuccess = false
             bearerAuth(token)
             contentType(ContentType.Application.Json)
             setBody(Json.encodeToString(request))
@@ -47,7 +52,6 @@ internal class PurchasesApi(private val client: HttpClient, baseUrl: String) {
 
     suspend fun loadPurchases(token: String): List<PurchaseDto> {
         val response = client.get(url) {
-            expectSuccess = false
             bearerAuth(token)
         }
 

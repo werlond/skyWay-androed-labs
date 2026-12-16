@@ -41,7 +41,7 @@ fun LoginScreen(
     onRegistrationClick: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
-    val isSubmitting = state.status == LoginStatus.SUBMITTING || state.status == LoginStatus.SIGNED_IN
+    val isSubmitting = !state.canEdit
     val canSubmit = state.canEdit && connection == ServerConnection.AVAILABLE
     val submit = {
         if (canSubmit) {

@@ -53,7 +53,7 @@
       "responses": [
         {
           "uuid": "7eb1aea1-f4c1-412f-a474-191510262c26",
-          "body": "{{#with (dataRaw 'accounts' (base64url (lowercase (bodyRaw 'email'))))}}\n{{setVar 'token' (uuid)}}\n{{setData 'set' 'sessions' (base64url (concat 'Bearer ' @token)) this.email}}\n{{{stringify (object name=this.name email=this.email token=@token)}}}\n{{/with}}",
+          "body": "{{#with (dataRaw 'accounts' (base64url (lowercase (bodyRaw 'email'))))}}\n{{setVar 'token' (uuid)}}\n{{setData 'set' 'sessions' (base64url (concat 'Bearer ' @token)) this.email}}\n{{{stringify (object fullName=this.fullName email=this.email token=@token)}}}\n{{/with}}",
           "latency": 0,
           "statusCode": 200,
           "label": "Signed in",
@@ -152,7 +152,7 @@
         },
         {
           "uuid": "4863dd88-d642-43cf-934f-a87a149e74e9",
-          "body": "{{setVar 'email' (lowercase (bodyRaw 'email'))}}\n{{setData 'set' 'accounts' (base64url @email) (object name=(bodyRaw 'name') email=@email password=(bodyRaw 'password'))}}\n{{{stringify (object email=@email)}}}",
+          "body": "{{setVar 'email' (lowercase (bodyRaw 'email'))}}\n{{setData 'set' 'accounts' (base64url @email) (object fullName=(bodyRaw 'fullName') email=@email password=(bodyRaw 'password'))}}\n{{{stringify (object email=@email)}}}",
           "latency": 0,
           "statusCode": 201,
           "label": "Account created",
@@ -280,7 +280,7 @@
           "statusCode": 200,
           "label": "Payment already confirmed",
           "headers": [],
-          "bodyType": "INLINE",
+          "bodyType": "DATABUCKET",
           "filePath": "",
           "databucketID": "",
           "sendFileAsBody": false,
@@ -308,7 +308,7 @@
             },
             {
               "target": "templating",
-              "modifier": "{{#with (dataRaw 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')))}}{{#if (eq (add outbound.price inbound.price) (bodyRaw 'expectedTotal'))}}{{#if (eq outbound.id (bodyRaw 'ticketId'))}}{{#if (bodyRaw 'returnTicketId')}}{{#if (eq inbound.id (bodyRaw 'returnTicketId'))}}same{{/if}}{{else}}{{#unless inbound}}same{{/unless}}{{/if}}{{/if}}{{/if}}{{/with}}",
+              "modifier": "{{#with (dataRaw 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')))}}{{#if (eq passengerName (bodyRaw 'passengerName'))}}{{#if (eq (add outbound.price inbound.price) (bodyRaw 'expectedTotal'))}}{{#if (eq outbound.id (bodyRaw 'ticketId'))}}{{#if (bodyRaw 'returnTicketId')}}{{#if (eq inbound.id (bodyRaw 'returnTicketId'))}}same{{/if}}{{else}}{{#unless inbound}}same{{/unless}}{{/if}}{{/if}}{{/if}}{{/if}}{{/with}}",
               "value": "same",
               "invert": false,
               "operator": "equals"
@@ -419,7 +419,7 @@
         },
         {
           "uuid": "71c76fd6-58ae-4e10-b0a3-bbb9031244f8",
-          "body": "{{setVar 'outbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'ticketId')))}}{{setVar 'inbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'returnTicketId')))}}\n{{setVar 'purchase' (object id=(bodyRaw 'id') outbound=@outbound inbound=@inbound)}}\n{{setData 'set' 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')) @purchase}}\n{{{stringify @purchase}}}",
+          "body": "{{setVar 'outbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'ticketId')))}}{{setVar 'inbound' (find (dataRaw 'ticket-catalog') (object id=(bodyRaw 'returnTicketId')))}}\n{{setVar 'purchase' (object id=(bodyRaw 'id') outbound=@outbound inbound=@inbound passengerName=(bodyRaw 'passengerName'))}}\n{{setData 'set' 'purchases' (concat (base64url (dataRaw 'sessions' (base64url (header 'Authorization')))) '.' (bodyRaw 'id')) @purchase}}\n{{{stringify @purchase}}}",
           "latency": 0,
           "statusCode": 200,
           "label": "Demo payment confirmed",
@@ -587,6 +587,112 @@
       "responseMode": null,
       "streamingMode": null,
       "streamingInterval": 0
+    },
+    {
+      "uuid": "588c700c-ea43-438a-b15d-184e6b4a3f7c",
+      "type": "http",
+      "documentation": "Update the full name for the signed-in account.",
+      "method": "patch",
+      "endpoint": "auth/profile",
+      "responses": [
+        {
+          "uuid": "0bd7fc0a-6505-4eaf-927e-bda9d25da4cf",
+          "body": "{{setVar 'email' (dataRaw 'sessions' (base64url (header 'Authorization')))}}\n{{setData 'set' 'accounts' (concat (base64url @email) '.fullName') (bodyRaw)}}",
+          "latency": 0,
+          "statusCode": 204,
+          "label": "Profile updated",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "profile-request",
+              "invert": false,
+              "operator": "valid_json_schema"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "e6e75113-8746-4cd1-bcbe-d52c27e51792",
+          "body": "{\n  \"error\": \"invalid_name\"\n}",
+          "latency": 0,
+          "statusCode": 400,
+          "label": "Invalid full name",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "invert": false,
+              "operator": "regex"
+            },
+            {
+              "target": "templating",
+              "modifier": "{{#if (dataRaw 'sessions' (base64url (header 'Authorization')))}}exists{{/if}}",
+              "value": "exists",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "b808d483-caab-4347-9c06-011ab8468bdd",
+          "body": "{\n  \"error\": \"invalid_session\"\n}",
+          "latency": 0,
+          "statusCode": 401,
+          "label": "Missing or expired session",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
     }
   ],
   "rootChildren": [
@@ -613,6 +719,10 @@
     {
       "type": "route",
       "uuid": "3b0fa71d-54dd-4138-9b11-4c892b8c3000"
+    },
+    {
+      "type": "route",
+      "uuid": "588c700c-ea43-438a-b15d-184e6b4a3f7c"
     }
   ],
   "proxyMode": false,
@@ -670,15 +780,15 @@
       "uuid": "a082c251-297b-4c81-9814-3412599827ac",
       "id": "registration-request",
       "name": "Registration request schema",
-      "documentation": "Name, email and password for a new mock account.",
-      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"name\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 80,\n      \"pattern\": \"\\\\S\"\n    },\n    \"email\": {\n      \"type\": \"string\",\n      \"format\": \"email\",\n      \"maxLength\": 254\n    },\n    \"password\": {\n      \"type\": \"string\",\n      \"minLength\": 8,\n      \"maxLength\": 128\n    }\n  },\n  \"required\": [\n    \"name\",\n    \"email\",\n    \"password\"\n  ]\n}"
+      "documentation": "Full name, email and password for a new mock account.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"fullName\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"lastName\": {\n          \"type\": \"string\",\n          \"maxLength\": 50,\n          \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n        },\n        \"firstName\": {\n          \"type\": \"string\",\n          \"maxLength\": 50,\n          \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n        },\n        \"patronymic\": {\n          \"anyOf\": [\n            {\n              \"type\": \"string\",\n              \"maxLength\": 50,\n              \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n            },\n            {\n              \"type\": \"null\"\n            }\n          ]\n        }\n      },\n      \"required\": [\n        \"lastName\",\n        \"firstName\",\n        \"patronymic\"\n      ],\n      \"additionalProperties\": false\n    },\n    \"email\": {\n      \"type\": \"string\",\n      \"format\": \"email\",\n      \"maxLength\": 254\n    },\n    \"password\": {\n      \"type\": \"string\",\n      \"minLength\": 8,\n      \"maxLength\": 128\n    }\n  },\n  \"required\": [\n    \"fullName\",\n    \"email\",\n    \"password\"\n  ]\n}"
     },
     {
       "uuid": "c00d35e1-7052-4513-8f4d-f324e29aa05b",
       "id": "accounts",
       "name": "Accounts",
       "documentation": "Demo accounts and registrations for this Mockoon run.",
-      "value": "{\n  \"ZGVtb0Bza3l3YXkudGVzdA\": {\n    \"name\": \"SkyWay Demo\",\n    \"email\": \"demo@skyway.test\",\n    \"password\": \"skyway123\"\n  }\n}"
+      "value": "{\n  \"ZGVtb0Bza3l3YXkudGVzdA\": {\n    \"email\": \"demo@skyway.test\",\n    \"password\": \"skyway123\",\n    \"fullName\": {\n      \"lastName\": \"SkyWay\",\n      \"firstName\": \"Demo\",\n      \"patronymic\": null\n    }\n  }\n}"
     },
     {
       "uuid": "55d4fce4-fb4a-49db-a651-3e40bf72817c",
@@ -705,8 +815,15 @@
       "uuid": "d4de63c1-6d0f-422c-9169-3556482f7108",
       "id": "purchase-request",
       "name": "Purchase request schema",
-      "documentation": "Purchase ID, selected flights and confirmed amount.",
-      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"id\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\"\n    },\n    \"ticketId\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    },\n    \"returnTicketId\": {\n      \"anyOf\": [\n        {\n          \"type\": \"integer\",\n          \"minimum\": 1,\n          \"maximum\": 2147483647\n        },\n        {\n          \"type\": \"null\"\n        }\n      ]\n    },\n    \"expectedTotal\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    }\n  },\n  \"required\": [\n    \"id\",\n    \"ticketId\",\n    \"expectedTotal\"\n  ],\n  \"additionalProperties\": false\n}"
+      "documentation": "Purchase ID, selected flights, confirmed amount and passenger name.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"id\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\"\n    },\n    \"ticketId\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    },\n    \"returnTicketId\": {\n      \"anyOf\": [\n        {\n          \"type\": \"integer\",\n          \"minimum\": 1,\n          \"maximum\": 2147483647\n        },\n        {\n          \"type\": \"null\"\n        }\n      ]\n    },\n    \"expectedTotal\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 2147483647\n    },\n    \"passengerName\": {\n      \"type\": \"string\",\n      \"maxLength\": 152,\n      \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}'’‑-]*( \\\\p{L}[\\\\p{L}\\\\p{M}'’‑-]*)+$\"\n    }\n  },\n  \"required\": [\n    \"id\",\n    \"ticketId\",\n    \"expectedTotal\",\n    \"passengerName\"\n  ],\n  \"additionalProperties\": false\n}"
+    },
+    {
+      "uuid": "55ad832a-b4d3-48f3-a88e-20bec52daf7f",
+      "id": "profile-request",
+      "name": "Profile update schema",
+      "documentation": "Last name, first name and optional patronymic.",
+      "value": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"lastName\": {\n      \"type\": \"string\",\n      \"maxLength\": 50,\n      \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n    },\n    \"firstName\": {\n      \"type\": \"string\",\n      \"maxLength\": 50,\n      \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n    },\n    \"patronymic\": {\n      \"anyOf\": [\n        {\n          \"type\": \"string\",\n          \"maxLength\": 50,\n          \"pattern\": \"^\\\\p{L}[\\\\p{L}\\\\p{M}]*(?:[ '’‑-]\\\\p{L}[\\\\p{L}\\\\p{M}]*)*$\"\n        },\n        {\n          \"type\": \"null\"\n        }\n      ]\n    }\n  },\n  \"required\": [\n    \"lastName\",\n    \"firstName\",\n    \"patronymic\"\n  ],\n  \"additionalProperties\": false\n}"
     }
   ],
   "callbacks": []

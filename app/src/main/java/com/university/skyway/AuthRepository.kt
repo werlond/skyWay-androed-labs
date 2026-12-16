@@ -6,14 +6,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-data class AccountProfile(val name: String, val email: String)
+data class AccountProfile(val name: FullName, val email: String)
 
 data class AuthSession(val profile: AccountProfile, val token: String)
 
 interface IAuthRepository {
     val session: StateFlow<AuthSession?>
     suspend fun signIn(email: String, password: String): Boolean
-    suspend fun register(name: String, email: String, password: String): Boolean
+    suspend fun register(name: FullName, email: String, password: String): Boolean
+    suspend fun updateName(name: FullName)
     suspend fun signOut()
     fun expireSession(token: String)
 }
@@ -27,16 +28,29 @@ object AuthRepository : IAuthRepository {
 
     override suspend fun signIn(email: String, password: String): Boolean {
         val response = api.signIn(email, password) ?: return false
-        if (response.email != email || response.name.isBlank() || response.token.isBlank()) {
+        val name = response.fullName
+        if (response.email != email || name.displayName.isBlank() || response.token.isBlank()) {
             throw IOException("Invalid login response")
         }
 
-        mutableSession.value = AuthSession(AccountProfile(response.name, response.email), response.token)
+        mutableSession.value = AuthSession(AccountProfile(name, response.email), response.token)
         return true
     }
 
-    override suspend fun register(name: String, email: String, password: String): Boolean {
+    override suspend fun register(name: FullName, email: String, password: String): Boolean {
         return api.register(name, email, password)
+    }
+
+    override suspend fun updateName(name: FullName) {
+        val current = session.value ?: throw IOException("No active session")
+        if (!api.updateName(name, current.token)) {
+            expireSession(current.token)
+            return
+        }
+        mutableSession.update { active ->
+            if (active?.token == current.token) active.copy(profile = active.profile.copy(name = name))
+            else active
+        }
     }
 
     override suspend fun signOut() {

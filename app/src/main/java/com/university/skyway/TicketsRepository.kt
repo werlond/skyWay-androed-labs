@@ -32,7 +32,7 @@ internal class TicketsRepository(
 
     override suspend fun refreshCatalog() {
         catalogMutex.withLock {
-            val loadedTickets = api.fetchTickets().map(TicketDto::toTicket)
+            val loadedTickets = api.fetchTickets().map{ticketDto -> ticketDto.toTicket()}
             require(loadedTickets.distinctBy { it.id }.size == loadedTickets.size) {
                 "Ticket catalog contains duplicate IDs"
             }

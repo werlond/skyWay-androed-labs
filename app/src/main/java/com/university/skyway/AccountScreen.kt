@@ -43,6 +43,8 @@ fun AccountScreen(
     onLoginClick: () -> Unit,
     onNetworkPermissionClick: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onEditName: (FullName?) -> Unit,
+    onSaveName: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -62,7 +64,10 @@ fun AccountScreen(
                     onNetworkPermissionClick = onNetworkPermissionClick
                 )
             } else {
-                SignedInProfile(profile, onSignOut)
+                SignedInProfile(profile, onEdit = { onEditName(profile.name) }, onSignOut = onSignOut)
+                if (state.editor != null) {
+                    EditNameDialog(state.editor, connection, onEditName, onSaveName)
+                }
             }
             AppSettings(state, onThemeChange, onLanguageChange)
         }
@@ -94,21 +99,58 @@ private fun GuestAccount(
 }
 
 @Composable
-private fun SignedInProfile(profile: AccountProfile, onSignOut: () -> Unit) {
+private fun SignedInProfile(profile: AccountProfile, onEdit: () -> Unit, onSignOut: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(profile.name, style = MaterialTheme.typography.headlineSmall)
+        Text(profile.name.displayName, style = MaterialTheme.typography.headlineSmall)
         Text(
             text = profile.email,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        TextButton(onClick = onEdit) {
+            Text(stringResource(R.string.edit_full_name))
+        }
         TextButton(onClick = onSignOut) {
             Text(stringResource(R.string.account_sign_out))
         }
     }
+}
+
+@Composable
+private fun EditNameDialog(
+    editor: ProfileEditor,
+    connection: ServerConnection,
+    onEditName: (FullName?) -> Unit,
+    onSaveName: () -> Unit
+) {
+    val online = connection == ServerConnection.AVAILABLE
+    AlertDialog(
+        onDismissRequest = { onEditName(null) },
+        title = { Text(stringResource(R.string.edit_full_name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FullNameFields(editor.name, onEditName, editor.showErrors, enabled = !editor.saving)
+                if (!online) {
+                    Text(stringResource(R.string.profile_connection_required))
+                } else if (editor.saveFailed) {
+                    RequestErrorMessage(R.string.profile_save_failed)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSaveName, enabled = online && !editor.saving) {
+                Text(stringResource(if (editor.saving) R.string.profile_saving else R.string.profile_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onEditName(null) }, enabled = !editor.saving) {
+                Text(stringResource(R.string.account_settings_cancel))
+            }
+        }
+    )
 }
 
 @Composable
